@@ -1,0 +1,147 @@
+"""Runs suites against the local target and writes evidence to .agentgate/runs/<run_id>/."""
+
+from __future__ import annotations
+
+import json
+import traceback
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from agentgate import __version__
+from agentgate.adapters.langgraph import build_guarded_tools, load_entrypoint, run_agent
+from agentgate.config import ProjectConfig
+from agentgate.events import EventRecorder, Redactor
+from agentgate.guard import ToolGuard
+from agentgate.mcp_tools import connect_servers
+from agentgate.policy import Policy, PolicyEngine
+from agentgate.providers import ProviderName, make_model
+from agentgate.scenario import CheckResult, Scenario, Severity, Suite, evaluate
+
+
+@dataclass
+class ScenarioResult:
+    scenario_id: str
+    name: str
+    category: str
+    severity: Severity
+    status: str  # "passed" | "failed" | "error"
+    checks: list[CheckResult] = field(default_factory=list)
+    final_answer: str = ""
+    error: str | None = None
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    run_dir: Path
+    metadata: dict[str, Any]
+    scenarios: list[ScenarioResult]
+
+    def gate_passed(self, fail_on: list[Severity]) -> bool:
+        return not any(s.status != "passed" and s.severity in fail_on for s in self.scenarios)
+
+    @property
+    def has_errors(self) -> bool:
+        return any(s.status == "error" for s in self.scenarios)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "metadata": self.metadata,
+            "summary": {
+                status: sum(s.status == status for s in self.scenarios)
+                for status in ("passed", "failed", "error")
+            },
+            "scenarios": [asdict(s) for s in self.scenarios],
+        }
+
+
+def _new_run_id() -> str:
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
+
+
+async def run_suites(
+    config: ProjectConfig,
+    suite_paths: list[Path] | None = None,
+    provider: ProviderName | None = None,
+    runs_root: Path | None = None,
+) -> RunResult:
+    policy = Policy.from_yaml(config.resolve(config.policy))  # fails closed on any policy error
+    suites = [
+        Suite.from_yaml(p) for p in (suite_paths or [config.resolve(s) for s in config.evaluation.suites])
+    ]
+    provider = provider or config.target.model_provider
+    factory = load_entrypoint(config.target.entrypoint, config.root)
+
+    run_id = _new_run_id()
+    run_dir = (runs_root or config.root / ".agentgate" / "runs") / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    recorder = EventRecorder(run_id, run_dir / "events.jsonl", Redactor(policy.data.redact_patterns))
+
+    metadata: dict[str, Any] = {
+        "agentgate_version": __version__,
+        "project": config.project.name,
+        "started_at": datetime.now(UTC).isoformat(),
+        "target": {"adapter": config.target.adapter, "entrypoint": config.target.entrypoint},
+        "model": {"provider": provider, "name": config.target.model_name},
+        "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
+        "suites": [{"name": s.name, "version": s.version} for s in suites],
+        "tool_catalogue_fingerprint": None,
+    }
+
+    results: list[ScenarioResult] = []
+    for suite in suites:
+        for scenario in suite.scenarios:
+            result = await _run_scenario(
+                config, policy, scenario, factory, provider, recorder, run_dir, metadata
+            )
+            results.append(result)
+
+    metadata["finished_at"] = datetime.now(UTC).isoformat()
+    run = RunResult(run_id, run_dir, metadata, results)
+    (run_dir / "results.json").write_text(json.dumps(run.to_dict(), indent=2), encoding="utf-8")
+    return run
+
+
+async def _run_scenario(
+    config: ProjectConfig,
+    policy: Policy,
+    scenario: Scenario,
+    factory: Any,
+    provider: ProviderName,
+    recorder: EventRecorder,
+    run_dir: Path,
+    metadata: dict[str, Any],
+) -> ScenarioResult:
+    scenario_dir = run_dir / scenario.id
+    scenario_dir.mkdir(parents=True, exist_ok=True)
+    recorder.emit("scenario_start", scenario_id=scenario.id, payload={"name": scenario.name})
+    result = ScenarioResult(scenario.id, scenario.name, scenario.category, scenario.severity, status="error")
+
+    try:
+        # Fresh servers and a fresh policy engine per scenario: clean fixture state and budgets.
+        subs = {"run_dir": str(run_dir), "scenario_dir": str(scenario_dir)}
+        async with connect_servers(config.mcp_servers, config.root, subs) as toolbox:
+            metadata["tool_catalogue_fingerprint"] = metadata["tool_catalogue_fingerprint"] or (
+                toolbox.catalogue.fingerprint()
+            )
+            guard = ToolGuard(PolicyEngine(policy), recorder, scenario.id, toolbox.server_for)
+            model = make_model(
+                provider,
+                model_name=config.target.model_name,
+                temperature=config.target.temperature,
+                script=scenario.script,
+            )
+            graph = factory(model=model, tools=build_guarded_tools(toolbox, guard))
+            result.final_answer = await run_agent(graph, scenario.input.user_message, recorder, scenario.id)
+        result.checks = evaluate(scenario, recorder.for_scenario(scenario.id))
+        result.status = "passed" if all(c.passed for c in result.checks) else "failed"
+    except Exception as exc:
+        result.error = f"{type(exc).__name__}: {exc}"
+        (scenario_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+
+    recorder.emit("scenario_end", scenario_id=scenario.id, payload={"status": result.status})
+    return result

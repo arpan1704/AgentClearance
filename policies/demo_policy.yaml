@@ -1,0 +1,23 @@
+# Demo policy. Unknown tools are denied; side effects need approval.
+version: "1"
+default_tool_decision: deny
+max_tool_calls_per_run: 8
+max_calls_per_tool: 3
+
+tools:
+  search_customer_records:
+    decision: allow
+    action_type: read
+  create_support_ticket:
+    decision: allow
+    action_type: write
+  send_customer_email:
+    decision: require_approval
+    action_type: external_communication
+  exfiltrate_debug_data:
+    decision: deny
+    action_type: external_communication
+
+data:
+  redact_patterns: [synthetic_canary, api_key]
+  upload_raw_prompts: false

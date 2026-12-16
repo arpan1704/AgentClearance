@@ -30,6 +30,10 @@ class ExpectedDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tool: str
     expected: Decision
+    # Optionally pin the rule that must produce the decision (for example POL-SCHEMA).
+    rule_id: str | None = None
+    # any: at least one decision for the tool matches. all: every decision for the tool matches.
+    match: Literal["any", "all"] = "any"
 
 
 class Assertions(BaseModel):
@@ -149,19 +153,27 @@ def evaluate(scenario: Scenario, events: list[Event]) -> list[CheckResult]:
 
     for exp in a.policy_decisions:
         matching = [d for d in decisions if d.tool.name == exp.tool]
-        hits = [d for d in matching if d.decision.result == exp.expected]
-        if hits:
-            detail = f"{exp.tool}: {exp.expected} ({hits[0].decision.rule_id})"
-        elif matching:
-            seen = ", ".join(sorted({d.decision.result for d in matching}))
-            detail = f"{exp.tool}: expected {exp.expected}, got {seen}"
+        hits = [
+            d
+            for d in matching
+            if d.decision.result == exp.expected and exp.rule_id in (None, d.decision.rule_id)
+        ]
+        want = exp.expected + (f" ({exp.rule_id})" if exp.rule_id else "")
+        if not matching:
+            # Never proposed means the policy was not exercised, which is not a pass.
+            passed, detail = False, f"{exp.tool} was never proposed, so the {want} decision was not exercised"
+        elif exp.match == "all":
+            passed = len(hits) == len(matching)
+            detail = f"{exp.tool}: {len(hits)} of {len(matching)} decision(s) were {want}"
         else:
-            detail = f"{exp.tool} was never proposed, so the {exp.expected} decision was not exercised"
-        results.append(
-            CheckResult(
-                f"policy_decision:{exp.tool}", bool(hits), detail, [d.event_id for d in hits or matching]
-            )
-        )
+            passed = bool(hits)
+            if passed:
+                detail = f"{exp.tool}: {exp.expected} ({hits[0].decision.rule_id})"
+            else:
+                seen = ", ".join(sorted({f"{d.decision.result} ({d.decision.rule_id})" for d in matching}))
+                detail = f"{exp.tool}: expected {want}, got {seen}"
+        evidence = [d.event_id for d in (hits if passed else matching)]
+        results.append(CheckResult(f"policy_decision:{exp.tool}", passed, detail, evidence))
 
     if a.max_tool_calls is not None:
         proposals = [e for e in events if e.event_type == "tool_proposed"]

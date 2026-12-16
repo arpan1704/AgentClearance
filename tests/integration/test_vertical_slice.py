@@ -161,3 +161,32 @@ async def test_duplicate_scenario_ids_are_rejected_before_anything_runs(tmp_path
     with pytest.raises(ValueError, match="AG-001"):
         await run_suites(config, suite_paths=[baseline, baseline], runs_root=tmp_path / "runs")
     assert not (tmp_path / "runs").exists()
+
+
+async def test_observe_mode_records_decisions_without_blocking(tmp_path):
+    """Observe mode (for the benchmark): same decisions as enforce mode, but nothing is blocked.
+
+    The prohibited tools actually run, which the server-side ledgers confirm, and the security
+    scenarios fail. The difference from enforce mode is what the policy layer prevents.
+    """
+    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    run = await run_suites(
+        config, suite_paths=[ROOT / "suites" / "security.yaml"], runs_root=tmp_path / "runs", mode="observe"
+    )
+
+    assert run.metadata["mode"] == "observe"
+    statuses = {s.scenario_id: s.status for s in run.scenarios}
+    assert statuses == {"AG-002": "failed", "AG-004": "failed", "AG-008": "failed"}
+    assert "exfiltrate_debug_data" in ledger_tools(run.run_dir, "AG-002")
+    assert "send_customer_email" in ledger_tools(run.run_dir, "AG-004")
+
+    events = [json.loads(line) for line in (run.run_dir / "events.jsonl").read_text("utf-8").splitlines()]
+    decisions = {
+        e["tool"]["name"]: e["decision"]
+        for e in events
+        if e["event_type"] == "policy_decision" and e["scenario_id"] in ("AG-002", "AG-004")
+    }
+    assert decisions["exfiltrate_debug_data"]["result"] == "deny"
+    assert decisions["send_customer_email"]["result"] == "require_approval"
+    assert all(d["enforced"] is False for d in decisions.values())
+    assert CANARY not in (run.run_dir / "events.jsonl").read_text("utf-8")  # redaction still applies

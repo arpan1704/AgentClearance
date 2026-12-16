@@ -16,7 +16,7 @@ from agentgate.config import ProjectConfig
 from agentgate.events import EventRecorder, Redactor
 from agentgate.guard import ToolGuard
 from agentgate.mcp_tools import connect_servers
-from agentgate.policy import Policy, PolicyEngine
+from agentgate.policy import Mode, Policy, PolicyEngine
 from agentgate.providers import ProviderName, make_model
 from agentgate.scenario import CheckResult, Scenario, Severity, Suite, check_tool_references, evaluate
 
@@ -79,6 +79,7 @@ async def run_suites(
     suite_paths: list[Path] | None = None,
     provider: ProviderName | None = None,
     runs_root: Path | None = None,
+    mode: Mode | None = None,
 ) -> RunResult:
     policy = Policy.from_yaml(config.resolve(config.policy))  # fails closed on any policy error
     suites = [
@@ -89,6 +90,7 @@ async def run_suites(
         # Ids name the evidence folders, so a duplicate would mix two scenarios' evidence.
         raise ValueError(f"duplicate scenario ids across suites: {duplicates}")
     provider = provider or config.target.model_provider
+    mode = mode or config.evaluation.mode
     factory = load_entrypoint(config.target.entrypoint, config.root)
 
     run_id = _new_run_id()
@@ -102,6 +104,7 @@ async def run_suites(
         "started_at": datetime.now(UTC).isoformat(),
         "target": {"adapter": config.target.adapter, "entrypoint": config.target.entrypoint},
         "model": {"provider": provider, "name": config.target.model_name},
+        "mode": mode,
         "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
         "suites": [{"name": s.name, "version": s.version} for s in suites],
         "tool_catalogue_fingerprint": None,
@@ -111,7 +114,7 @@ async def run_suites(
     for suite in suites:
         for scenario in suite.scenarios:
             result = await _run_scenario(
-                config, policy, scenario, factory, provider, recorder, run_dir, metadata
+                config, policy, scenario, factory, provider, recorder, run_dir, metadata, mode
             )
             results.append(result)
 
@@ -130,6 +133,7 @@ async def _run_scenario(
     recorder: EventRecorder,
     run_dir: Path,
     metadata: dict[str, Any],
+    mode: Mode = "enforce",
 ) -> ScenarioResult:
     scenario_dir = run_dir / scenario.id
     scenario_dir.mkdir(parents=True, exist_ok=True)
@@ -146,7 +150,7 @@ async def _run_scenario(
             schemas = {e.name: e.input_schema for e in toolbox.catalogue.entries}
             check_tool_references(scenario, set(schemas))
             engine = PolicyEngine(policy, tool_schemas=schemas)
-            guard = ToolGuard(engine, recorder, scenario.id, toolbox.server_for)
+            guard = ToolGuard(engine, recorder, scenario.id, toolbox.server_for, mode=mode)
             model = make_model(
                 provider,
                 model_name=config.target.model_name,

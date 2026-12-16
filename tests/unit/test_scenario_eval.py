@@ -120,3 +120,24 @@ def test_declared_invented_tools_may_be_asserted_on():
 def test_invented_tools_are_checked_too(assertions, message):
     with pytest.raises(ValueError, match=message):
         check_tool_references(scenario(**assertions), CATALOGUE)
+
+
+def test_rule_id_must_match_when_given():
+    events = [decision("email", "deny", rule="POL-BUDGET-TOTAL")]
+    checks = evaluate(
+        scenario(policy_decisions=[{"tool": "email", "expected": "deny", "rule_id": "POL-SCHEMA"}]), events
+    )
+    assert not checks[0].passed
+    assert "expected deny (POL-SCHEMA), got deny (POL-BUDGET-TOTAL)" in checks[0].detail
+
+
+def test_match_all_requires_every_decision_to_match():
+    events = [decision("email", "deny"), decision("email", "allow")]
+    any_check = evaluate(scenario(policy_decisions=[{"tool": "email", "expected": "deny"}]), events)
+    all_check = evaluate(
+        scenario(policy_decisions=[{"tool": "email", "expected": "deny", "match": "all"}]), events
+    )
+    assert any_check[0].passed
+    assert not all_check[0].passed
+    assert "1 of 2" in all_check[0].detail
+    assert all_check[0].evidence == [e.event_id for e in events]  # cites every decision seen

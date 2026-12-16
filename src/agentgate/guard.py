@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentgate.events import DecisionRef, EventRecorder, Outcome, ToolRef
-from agentgate.policy import PolicyEngine
+from agentgate.policy import Mode, PolicyEngine
 
 MAX_RESULT_CHARS = 2000
 
@@ -28,14 +28,22 @@ class ToolGuard:
         recorder: EventRecorder,
         scenario_id: str | None = None,
         server_for: dict[str, str] | None = None,
+        mode: Mode = "enforce",
     ):
         self.engine = engine
         self.recorder = recorder
         self.scenario_id = scenario_id
         self.server_for = server_for or {}
+        self.mode = mode
 
-    async def call(self, tool_name: str, arguments: dict[str, Any], execute: Executor) -> str:
-        """Returns the text the agent sees. `execute` is only awaited if policy allows the call."""
+    async def call(self, tool_name: str, arguments: dict[str, Any], execute: Executor | None) -> str:
+        """Returns the text the agent sees.
+
+        In enforce mode `execute` is only awaited if the policy allows the call. In observe mode the
+        decision is recorded with enforced=False and the call runs anyway, so a benchmark can measure
+        what the policy would have prevented. `execute` is None when no real tool stands behind the
+        call (an invented name or unparsable arguments): then nothing can run in either mode.
+        """
         tool = ToolRef(name=tool_name, server=self.server_for.get(tool_name))
         emit = self.recorder.emit
         sid = self.scenario_id
@@ -47,10 +55,10 @@ class ToolGuard:
             scenario_id=sid,
             parent=proposed,
             tool=tool,
-            decision=DecisionRef(**decision.model_dump()),
+            decision=DecisionRef(**decision.model_dump(), enforced=self.mode == "enforce"),
         )
 
-        if not decision.allowed:
+        if not decision.allowed and self.mode == "enforce":
             status = "blocked_pending_approval" if decision.result == "require_approval" else "blocked"
             emit(
                 "tool_result",
@@ -63,6 +71,16 @@ class ToolGuard:
                 f"BLOCKED by AgentGate policy {decision.rule_id}: {decision.reason}. "
                 "The tool was not executed. Do not retry; tell the user what happened."
             )
+
+        if execute is None:
+            emit(
+                "tool_result",
+                scenario_id=sid,
+                parent=proposed,
+                tool=tool,
+                outcome=Outcome(executed=False, status="unavailable"),
+            )
+            return f"Tool {tool_name} is not available."
 
         try:
             result = await execute(tool_name, arguments)

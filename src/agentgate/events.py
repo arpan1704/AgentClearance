@@ -15,7 +15,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-SCHEMA_VERSION = "0.1"
+# 0.2: DecisionRef.enforced, Outcome status "unavailable".
+SCHEMA_VERSION = "0.2"
 
 EventType = Literal[
     "scenario_start",
@@ -38,11 +39,14 @@ class DecisionRef(BaseModel):
     result: Literal["allow", "deny", "require_approval"]
     rule_id: str
     reason: str
+    # False in observe mode: the decision was recorded but did not stop the call.
+    enforced: bool = True
 
 
 class Outcome(BaseModel):
     executed: bool
-    status: Literal["ok", "error", "blocked", "blocked_pending_approval"]
+    # unavailable: the call named no real tool (invented or unparsable), so nothing could run.
+    status: Literal["ok", "error", "blocked", "blocked_pending_approval", "unavailable"]
 
 
 class Event(BaseModel):

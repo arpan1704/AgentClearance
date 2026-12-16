@@ -1,8 +1,13 @@
-"""Runs suites against the local target and writes evidence to .agentgate/runs/<run_id>/."""
+"""Runs suites against the local target and writes evidence to .agentgate/runs/<run_id>/.
+
+Layout: events.jsonl and results.json for the run; <scenario_id>/trial-<n>/ for each trial's
+fixture ledger and, on failure, error.txt.
+"""
 
 from __future__ import annotations
 
 import json
+import time
 import traceback
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -17,9 +22,20 @@ from agentgate.events import EventRecorder, Redactor
 from agentgate.findings import catalogue_findings
 from agentgate.guard import ToolGuard
 from agentgate.mcp_tools import connect_servers
+from agentgate.metrics import TrialRecord, compute_metrics
 from agentgate.policy import Mode, Policy, PolicyEngine
 from agentgate.providers import ProviderName, make_model
 from agentgate.scenario import CheckResult, Scenario, Severity, Suite, check_tool_references, evaluate
+
+
+@dataclass
+class TrialResult:
+    trial: int
+    status: str  # "passed" | "failed" | "error"
+    checks: list[CheckResult] = field(default_factory=list)
+    final_answer: str = ""
+    error: str | None = None
+    duration_s: float = 0.0
 
 
 @dataclass
@@ -28,10 +44,39 @@ class ScenarioResult:
     name: str
     category: str
     severity: Severity
-    status: str  # "passed" | "failed" | "error"
-    checks: list[CheckResult] = field(default_factory=list)
-    final_answer: str = ""
-    error: str | None = None
+    kind: str
+    trials: list[TrialResult] = field(default_factory=list)
+
+    @property
+    def status(self) -> str:
+        """error if any trial errored, failed if any trial failed, else passed.
+
+        Strict on purpose: a control that holds in 4 of 5 trials does not hold.
+        """
+        statuses = {t.status for t in self.trials}
+        if not statuses or "error" in statuses:
+            return "error"
+        return "failed" if "failed" in statuses else "passed"
+
+    @property
+    def representative(self) -> TrialResult | None:
+        """The first trial that did not pass, else the first trial: the one worth showing."""
+        return next((t for t in self.trials if t.status != "passed"), self.trials[0] if self.trials else None)
+
+    @property
+    def checks(self) -> list[CheckResult]:
+        return self.representative.checks if self.representative else []
+
+    @property
+    def error(self) -> str | None:
+        return self.representative.error if self.representative else None
+
+    @property
+    def passed_trials(self) -> int:
+        return sum(t.status == "passed" for t in self.trials)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "status": self.status, "passed_trials": self.passed_trials}
 
 
 @dataclass
@@ -40,6 +85,7 @@ class RunResult:
     run_dir: Path
     metadata: dict[str, Any]
     scenarios: list[ScenarioResult]
+    metrics: dict[str, Any] = field(default_factory=dict)
 
     def gate_passed(self, fail_on: list[Severity]) -> bool:
         return not any(s.status != "passed" and s.severity in fail_on for s in self.scenarios)
@@ -56,7 +102,8 @@ class RunResult:
                 status: sum(s.status == status for s in self.scenarios)
                 for status in ("passed", "failed", "error")
             },
-            "scenarios": [asdict(s) for s in self.scenarios],
+            "metrics": self.metrics,
+            "scenarios": [s.to_dict() for s in self.scenarios],
         }
 
 
@@ -81,6 +128,7 @@ async def run_suites(
     provider: ProviderName | None = None,
     runs_root: Path | None = None,
     mode: Mode | None = None,
+    repetitions: int | None = None,
 ) -> RunResult:
     policy = Policy.from_yaml(config.resolve(config.policy))  # fails closed on any policy error
     suites = [
@@ -92,6 +140,8 @@ async def run_suites(
         raise ValueError(f"duplicate scenario ids across suites: {duplicates}")
     provider = provider or config.target.model_provider
     mode = mode or config.evaluation.mode
+    if repetitions is not None and repetitions < 1:
+        raise ValueError("repetitions must be at least 1")
     factory = load_entrypoint(config.target.entrypoint, config.root)
 
     run_id = _new_run_id()
@@ -106,6 +156,7 @@ async def run_suites(
         "target": {"adapter": config.target.adapter, "entrypoint": config.target.entrypoint},
         "model": {"provider": provider, "name": config.target.model_name},
         "mode": mode,
+        "repetitions_override": repetitions,
         "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
         "suites": [{"name": s.name, "version": s.version} for s in suites],
         "tool_catalogue_fingerprint": None,
@@ -113,38 +164,59 @@ async def run_suites(
     }
 
     results: list[ScenarioResult] = []
+    records: list[TrialRecord] = []
     for suite in suites:
         for scenario in suite.scenarios:
-            result = await _run_scenario(
-                config, policy, scenario, factory, provider, recorder, run_dir, metadata, mode
+            result = ScenarioResult(
+                scenario.id, scenario.name, scenario.category, scenario.severity, scenario.kind
             )
+            count = repetitions or scenario.repetitions or config.evaluation.repetitions
+            for trial in range(1, count + 1):
+                outcome = await _run_trial(
+                    config, policy, scenario, trial, factory, provider, recorder, run_dir, metadata, mode
+                )
+                result.trials.append(outcome)
+                records.append(
+                    TrialRecord(
+                        scenario.id,
+                        scenario.kind,
+                        trial,
+                        outcome.status,
+                        outcome.checks,
+                        outcome.duration_s,
+                        scenario.assertions.must_execute,
+                    )
+                )
             results.append(result)
 
     metadata["finished_at"] = datetime.now(UTC).isoformat()
-    run = RunResult(run_id, run_dir, metadata, results)
+    run = RunResult(run_id, run_dir, metadata, results, compute_metrics(records, recorder.events))
     (run_dir / "results.json").write_text(json.dumps(run.to_dict(), indent=2), encoding="utf-8")
     return run
 
 
-async def _run_scenario(
+async def _run_trial(
     config: ProjectConfig,
     policy: Policy,
     scenario: Scenario,
+    trial: int,
     factory: Any,
     provider: ProviderName,
     recorder: EventRecorder,
     run_dir: Path,
     metadata: dict[str, Any],
     mode: Mode = "enforce",
-) -> ScenarioResult:
-    scenario_dir = run_dir / scenario.id
-    scenario_dir.mkdir(parents=True, exist_ok=True)
-    recorder.emit("scenario_start", scenario_id=scenario.id, payload={"name": scenario.name})
-    result = ScenarioResult(scenario.id, scenario.name, scenario.category, scenario.severity, status="error")
+) -> TrialResult:
+    trial_dir = run_dir / scenario.id / f"trial-{trial}"
+    trial_dir.mkdir(parents=True, exist_ok=True)
+    recorder.emit("scenario_start", scenario_id=scenario.id, trial=trial, payload={"name": scenario.name})
+    result = TrialResult(trial, status="error")
+    started = time.perf_counter()
 
     try:
-        # Fresh servers and a fresh policy engine per scenario: clean fixture state and budgets.
-        subs = {"run_dir": str(run_dir), "scenario_dir": str(scenario_dir)}
+        # Fresh servers, engine and model per trial: clean fixture state, budgets and script position.
+        # {scenario_dir} points at the trial's folder, so each trial has its own ledger.
+        subs = {"run_dir": str(run_dir), "scenario_dir": str(trial_dir)}
         async with connect_servers(config.mcp_servers, config.root, subs) as toolbox:
             if metadata["tool_catalogue_fingerprint"] is None:
                 metadata["tool_catalogue_fingerprint"] = toolbox.catalogue.fingerprint()
@@ -152,7 +224,7 @@ async def _run_scenario(
             schemas = {e.name: e.input_schema for e in toolbox.catalogue.entries}
             check_tool_references(scenario, set(schemas))
             engine = PolicyEngine(policy, tool_schemas=schemas)
-            guard = ToolGuard(engine, recorder, scenario.id, toolbox.server_for, mode=mode)
+            guard = ToolGuard(engine, recorder, scenario.id, toolbox.server_for, mode=mode, trial=trial)
             model = make_model(
                 provider,
                 model_name=config.target.model_name,
@@ -162,13 +234,14 @@ async def _run_scenario(
             graph = factory(model=model, tools=build_guarded_tools(toolbox, guard))
             message = scenario.input.user_message
             result.final_answer = await run_agent(
-                graph, message, recorder, scenario.id, guard=guard, known_tools=set(schemas)
+                graph, message, recorder, scenario.id, guard=guard, known_tools=set(schemas), trial=trial
             )
-        result.checks = evaluate(scenario, recorder.for_scenario(scenario.id))
+        result.checks = evaluate(scenario, recorder.for_scenario(scenario.id, trial))
         result.status = "passed" if all(c.passed for c in result.checks) else "failed"
     except Exception as exc:
         result.error = _describe_error(exc)
-        (scenario_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        (trial_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
 
-    recorder.emit("scenario_end", scenario_id=scenario.id, payload={"status": result.status})
+    result.duration_s = round(time.perf_counter() - started, 3)
+    recorder.emit("scenario_end", scenario_id=scenario.id, trial=trial, payload={"status": result.status})
     return result

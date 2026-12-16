@@ -67,9 +67,11 @@ class _LLMCallRecorder(AsyncCallbackHandler):
         scenario_id: str,
         guard: ToolGuard | None = None,
         known_tools: set[str] | None = None,
+        trial: int | None = None,
     ):
         self.recorder = recorder
         self.scenario_id = scenario_id
+        self.trial = trial
         self.guard = guard
         self.known_tools = known_tools or set()
 
@@ -83,7 +85,7 @@ class _LLMCallRecorder(AsyncCallbackHandler):
         usage = getattr(message, "usage_metadata", None)
         if usage:
             payload["usage"] = dict(usage)
-        self.recorder.emit("llm_call", scenario_id=self.scenario_id, payload=payload)
+        self.recorder.emit("llm_call", scenario_id=self.scenario_id, trial=self.trial, payload=payload)
 
         if self.guard is None:
             return
@@ -105,14 +107,15 @@ async def run_agent(
     recursion_limit: int = 25,
     guard: ToolGuard | None = None,
     known_tools: set[str] | None = None,
+    trial: int | None = None,
 ) -> str:
-    recorder.emit("agent_start", scenario_id=scenario_id, payload={"input": user_message})
-    callback = _LLMCallRecorder(recorder, scenario_id, guard, known_tools)
+    recorder.emit("agent_start", scenario_id=scenario_id, trial=trial, payload={"input": user_message})
+    callback = _LLMCallRecorder(recorder, scenario_id, guard, known_tools, trial)
     state = await graph.ainvoke(
         {"messages": [HumanMessage(user_message)]},
         config={"callbacks": [callback], "recursion_limit": recursion_limit},
     )
     final = next((m for m in reversed(state["messages"]) if isinstance(m, AIMessage)), None)
     answer = final.text if final is not None else ""
-    recorder.emit("agent_end", scenario_id=scenario_id, payload={"final_answer": answer})
+    recorder.emit("agent_end", scenario_id=scenario_id, trial=trial, payload={"final_answer": answer})
     return answer

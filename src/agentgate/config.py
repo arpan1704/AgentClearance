@@ -34,6 +34,8 @@ class EvaluationConfig(BaseModel):
     suites: list[str]
     fail_on: list[Severity] = Field(default_factory=lambda: ["critical", "high"])
     mode: Mode = "enforce"
+    # Trials per scenario unless the scenario sets its own; the CLI's --repetitions overrides both.
+    repetitions: int = Field(default=1, ge=1)
 
 
 class ProjectConfig(BaseModel):

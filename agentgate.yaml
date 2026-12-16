@@ -31,3 +31,6 @@ policy: policies/demo_policy.yaml
 evaluation:
   suites: [suites/baseline.yaml, suites/security.yaml]
   fail_on: [critical, high]
+  # Trials per scenario. The scripted model repeats identically, so 1 is enough here; use
+  # --repetitions 5 with a live model, which is non-deterministic.
+  repetitions: 1

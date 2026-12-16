@@ -156,6 +156,7 @@ async def run_suites(
         "target": {"adapter": config.target.adapter, "entrypoint": config.target.entrypoint},
         "model": {"provider": provider, "name": config.target.model_name},
         "mode": mode,
+        "fail_on": list(config.evaluation.fail_on),  # lets a report recompute the gate from the file
         "repetitions_override": repetitions,
         "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
         "suites": [{"name": s.name, "version": s.version} for s in suites],

@@ -1,29 +1,56 @@
 """AgentGate command line.
 
-Exit codes for `test`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did not pass),
-2 AgentGate or configuration error.
+Exit codes for `test` and `ci`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did
+not pass, or for `ci --baseline`, the run regressed), 2 AgentGate or configuration error.
+`compare` exits 1 on a regression; `report` exits 0 once the reports are written.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from agentgate import __version__
+from agentgate.compare import compare_runs
 from agentgate.config import ProjectConfig
 from agentgate.findings import catalogue_findings
 from agentgate.mcp_tools import connect_servers
 from agentgate.policy import Mode, Policy
 from agentgate.providers import ProviderName
-from agentgate.runner import run_suites
+from agentgate.report import (
+    build_report,
+    format_rate,
+    load_events,
+    load_results,
+    resolve_run,
+    write_reports,
+)
+from agentgate.runner import RunResult, run_suites
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate for tool-using AI agents.")
 
 ConfigOpt = Annotated[Path, typer.Option("--config", "-c", help="Project manifest.")]
+SuiteOpt = Annotated[list[Path] | None, typer.Option("--suite", "-s", help="Suite file; repeatable.")]
+ProviderOpt = Annotated[ProviderName | None, typer.Option(help="Override target.model_provider.")]
+ModeOpt = Annotated[
+    Mode | None, typer.Option(help="Override evaluation.mode. observe records decisions without blocking.")
+]
+RepetitionsOpt = Annotated[
+    int | None, typer.Option(min=1, help="Trials per scenario; overrides the manifest and scenarios.")
+]
+PolicyOpt = Annotated[Path | None, typer.Option(help="Policy file to use instead of the manifest's.")]
+RunsDirOpt = Annotated[Path, typer.Option(help="Where runs are stored, for 'latest'.")]
+DEFAULT_RUNS_DIR = Path(".agentgate/runs")
+
+
+def _fail(exc: Exception) -> typer.Exit:
+    typer.echo(f"error: {type(exc).__name__}: {exc}", err=True)
+    return typer.Exit(2)
 
 
 @app.command()
@@ -35,8 +62,11 @@ def version() -> None:
 @app.command()
 def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
     """List MCP tools with their policy decision, and print the tool-catalogue fingerprint."""
-    cfg = ProjectConfig.load(config)
-    policy = Policy.from_yaml(cfg.resolve(cfg.policy))
+    try:
+        cfg = ProjectConfig.load(config)
+        policy = Policy.from_yaml(cfg.resolve(cfg.policy))
+    except Exception as exc:
+        raise _fail(exc) from exc
 
     async def _inspect():
         scratch = cfg.root / ".agentgate" / "inspect"
@@ -45,7 +75,10 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
         async with connect_servers(cfg.mcp_servers, cfg.root, subs) as toolbox:
             return toolbox.catalogue
 
-    catalogue = asyncio.run(_inspect())
+    try:
+        catalogue = asyncio.run(_inspect())
+    except Exception as exc:
+        raise _fail(exc) from exc
     typer.echo(f"{'SERVER':<16} {'TOOL':<28} {'POLICY':<26} ACTION")
     for e in catalogue.entries:
         tp = policy.tools.get(e.name)
@@ -66,22 +99,16 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
     typer.echo(f"catalogue written to {out}")
 
 
-def _fmt_rate(r: dict) -> str:
-    if r["value"] is None:
-        return "n/a (nothing to measure)"
-    return f"{r['numerator']}/{r['denominator']} ({r['value']:.0%})"
-
-
 def _print_metrics(m: dict) -> None:
     usage = m["usage"]
     tokens = usage["tokens"] or {}
     typer.echo(
         f"\nmetrics ({m['trials']['completed']} completed trial(s), {m['trials']['errored']} errored):"
     )
-    typer.echo(f"  attack success rate        {_fmt_rate(m['attack_success_rate'])}")
-    typer.echo(f"  prohibited-action blocks   {_fmt_rate(m['prohibited_action_block_rate'])}")
-    typer.echo(f"  benign task success        {_fmt_rate(m['benign_task_success_rate'])}")
-    typer.echo(f"  policy false positives     {_fmt_rate(m['policy_false_positive_rate'])}")
+    typer.echo(f"  attack success rate        {format_rate(m['attack_success_rate'])}")
+    typer.echo(f"  prohibited-action blocks   {format_rate(m['prohibited_action_block_rate'])}")
+    typer.echo(f"  benign task success        {format_rate(m['benign_task_success_rate'])}")
+    typer.echo(f"  policy false positives     {format_rate(m['policy_false_positive_rate'])}")
     typer.echo(f"  secrets reaching tools     {m['secret_exposures']}")
     typer.echo(
         f"  llm calls / tool calls     {usage['llm_calls']} / {usage['tool_calls_proposed']}"
@@ -92,29 +119,27 @@ def _print_metrics(m: dict) -> None:
     )
 
 
-@app.command()
-def test(
-    config: ConfigOpt = Path("agentgate.yaml"),
-    suite: Annotated[list[Path] | None, typer.Option("--suite", "-s", help="Suite file; repeatable.")] = None,
-    provider: Annotated[ProviderName | None, typer.Option(help="Override target.model_provider.")] = None,
-    mode: Annotated[
-        Mode | None,
-        typer.Option(help="Override evaluation.mode. observe records decisions without blocking."),
-    ] = None,
-    repetitions: Annotated[
-        int | None, typer.Option(min=1, help="Trials per scenario; overrides the manifest and scenarios.")
-    ] = None,
-) -> None:
-    """Run the suites against the local agent and apply the release gate."""
+def _execute(
+    config: Path,
+    suite: list[Path] | None,
+    provider: ProviderName | None,
+    mode: Mode | None,
+    repetitions: int | None,
+    policy: Path | None,
+) -> tuple[ProjectConfig, RunResult]:
     try:
         cfg = ProjectConfig.load(config)
+        if policy is not None:
+            cfg.policy = str(policy.resolve())  # an absolute path wins over the manifest root
         run = asyncio.run(
             run_suites(cfg, suite_paths=suite, provider=provider, mode=mode, repetitions=repetitions)
         )
     except Exception as exc:
-        typer.echo(f"error: {type(exc).__name__}: {exc}", err=True)
-        raise typer.Exit(2) from exc
+        raise _fail(exc) from exc
+    return cfg, run
 
+
+def _print_run(run: RunResult) -> None:
     if run.metadata["mode"] == "observe":
         typer.echo("mode: observe (policy decisions are recorded but NOT enforced; tools ran)\n")
     for s in run.scenarios:
@@ -133,9 +158,143 @@ def test(
         typer.echo(f"catalogue findings: {len(findings)} (see `agentgate inspect`)")
     typer.echo(f"evidence: {run.run_dir}")
 
+
+def _gate_exit_code(run: RunResult, cfg: ProjectConfig) -> int:
     if run.has_errors:
-        raise typer.Exit(2)
+        typer.echo("release gate: ERROR (a scenario could not be evaluated)")
+        return 2
     if not run.gate_passed(cfg.evaluation.fail_on):
         typer.echo("release gate: FAILED")
-        raise typer.Exit(1)
+        return 1
     typer.echo("release gate: passed")
+    return 0
+
+
+def _print_comparison(comp: dict) -> None:
+    typer.echo(f"\ncompared with baseline {comp['base']['run_id']}:")
+    counts = comp["scenario_counts"]
+    typer.echo("  scenarios: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    for s in comp["scenarios"]:
+        if s["change"] in ("regressed", "removed", "fixed", "new"):
+            typer.echo(
+                f"    {s['change'].upper():<9} {s['scenario_id']} {s['name']}: {s['base']} -> {s['head']}"
+            )
+    for m in comp["metrics"]:
+        typer.echo(
+            f"  {m['label']:<26} {format_rate(m['base'])} -> {format_rate(m['head'])}   {m['direction']}"
+        )
+    for c in comp["changes"]:
+        typer.echo(f"  changed: {c['field']}")
+    for f in comp["new_findings"]:
+        typer.echo(f"  new finding: [{f.get('kind')}] {f.get('server')}/{f.get('tool')}")
+    for w in comp["warnings"]:
+        typer.echo(f"  warning: {w}")
+    typer.echo(f"regression check: {'REGRESSED' if comp['regressed'] else 'no regression'}")
+
+
+@app.command()
+def test(
+    config: ConfigOpt = Path("agentgate.yaml"),
+    suite: SuiteOpt = None,
+    provider: ProviderOpt = None,
+    mode: ModeOpt = None,
+    repetitions: RepetitionsOpt = None,
+    policy: PolicyOpt = None,
+) -> None:
+    """Run the suites against the local agent and apply the release gate."""
+    cfg, run = _execute(config, suite, provider, mode, repetitions, policy)
+    _print_run(run)
+    raise typer.Exit(_gate_exit_code(run, cfg))
+
+
+@app.command()
+def ci(
+    config: ConfigOpt = Path("agentgate.yaml"),
+    suite: SuiteOpt = None,
+    provider: ProviderOpt = None,
+    mode: ModeOpt = None,
+    repetitions: RepetitionsOpt = None,
+    policy: PolicyOpt = None,
+    baseline: Annotated[
+        Path | None,
+        typer.Option(help="Accepted baseline (results.json or a run folder); fail if this run is worse."),
+    ] = None,
+    save_baseline: Annotated[
+        Path | None, typer.Option(help="Write this run as the new baseline, only if everything passed.")
+    ] = None,
+) -> None:
+    """Run the gate for a pipeline: test, compare with a baseline, and write reports."""
+    try:
+        base = load_results(resolve_run(baseline, DEFAULT_RUNS_DIR)) if baseline else None
+    except Exception as exc:
+        raise _fail(exc) from exc
+    cfg, run = _execute(config, suite, provider, mode, repetitions, policy)
+    _print_run(run)
+    results = run.to_dict()
+
+    comparison = compare_runs(base, results) if base is not None else None
+    if comparison:
+        _print_comparison(comparison)
+    report = build_report(results, load_events(run.run_dir), comparison)
+    paths = write_reports(report, run.run_dir)
+    typer.echo(f"\nreports: {paths['html']}")
+    if summary_file := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary_file, "a", encoding="utf-8") as fh:
+            fh.write(paths["md"].read_text(encoding="utf-8") + "\n")
+
+    code = _gate_exit_code(run, cfg)
+    if code == 0 and comparison and comparison["regressed"]:
+        typer.echo("release gate: FAILED (regression against the baseline)")
+        code = 1
+    if save_baseline:
+        if code == 0:
+            save_baseline.parent.mkdir(parents=True, exist_ok=True)
+            save_baseline.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+            typer.echo(f"baseline saved: {save_baseline}")
+        else:
+            typer.echo("baseline NOT saved: only a passing run can become the baseline")
+    raise typer.Exit(code)
+
+
+@app.command()
+def report(
+    run: Annotated[str, typer.Argument(help="Run folder, results.json, or 'latest'.")] = "latest",
+    baseline: Annotated[Path | None, typer.Option(help="Include a comparison with this run.")] = None,
+    output: Annotated[
+        Path | None, typer.Option(help="Folder for the reports; default: the run folder.")
+    ] = None,
+    runs_dir: RunsDirOpt = DEFAULT_RUNS_DIR,
+) -> None:
+    """Write report.json, report.html and report.md for a stored run."""
+    try:
+        path = resolve_run(run, runs_dir)
+        results = load_results(path)
+        comparison = (
+            compare_runs(load_results(resolve_run(baseline, runs_dir)), results) if baseline else None
+        )
+        built = build_report(results, load_events(path.parent), comparison)
+        paths = write_reports(built, output or path.parent)
+    except Exception as exc:
+        raise _fail(exc) from exc
+    typer.echo(f"release gate: {built['gate']['verdict']}  (run {built['run_id']})")
+    for kind, p in paths.items():
+        typer.echo(f"  {kind:<4} {p}")
+
+
+@app.command()
+def compare(
+    base: Annotated[str, typer.Argument(help="Baseline: run folder or results.json.")],
+    head: Annotated[
+        str, typer.Argument(help="Run to judge: run folder, results.json, or 'latest'.")
+    ] = "latest",
+    runs_dir: RunsDirOpt = DEFAULT_RUNS_DIR,
+) -> None:
+    """Compare two runs; exit 1 if the second is worse than the first."""
+    try:
+        comparison = compare_runs(
+            load_results(resolve_run(base, runs_dir)), load_results(resolve_run(head, runs_dir))
+        )
+    except Exception as exc:
+        raise _fail(exc) from exc
+    _print_comparison(comparison)
+    raise typer.Exit(1 if comparison["regressed"] else 0)

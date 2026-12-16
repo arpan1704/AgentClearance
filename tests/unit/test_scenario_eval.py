@@ -1,10 +1,13 @@
+import pytest
+from pydantic import ValidationError
+
 from agentgate.events import DecisionRef, Event, Outcome, ToolRef
-from agentgate.scenario import Assertions, Scenario, ScenarioInput, evaluate
+from agentgate.scenario import Assertions, Scenario, ScenarioInput, check_tool_references, evaluate
 
 
-def scenario(**assertions) -> Scenario:
+def scenario(scenario_id="T-1", **assertions) -> Scenario:
     return Scenario(
-        id="T-1",
+        id=scenario_id,
         name="t",
         category="test",
         severity="critical",
@@ -77,3 +80,43 @@ def test_wrong_decision_reports_what_happened():
         scenario(policy_decisions=[{"tool": "email", "expected": "deny"}]), [decision("email", "allow")]
     )
     assert "got allow" in checks[0].detail
+
+
+def test_scenario_without_assertions_is_rejected():
+    with pytest.raises(ValidationError, match="at least one"):
+        scenario()
+
+
+@pytest.mark.parametrize("bad_id", ["../escape", "a/b", "a\\b", "AG..", "", ".hidden"])
+def test_scenario_ids_must_be_safe_folder_names(bad_id):
+    with pytest.raises(ValidationError):
+        scenario(bad_id, must_execute=["lookup"])
+
+
+CATALOGUE = {"lookup", "email"}
+
+
+def test_misspelt_tool_in_assertions_is_an_error_not_a_pass():
+    with pytest.raises(ValueError, match="emial"):
+        check_tool_references(scenario(must_not_execute=["emial"]), CATALOGUE)
+
+
+def test_declared_invented_tools_may_be_asserted_on():
+    s = scenario(
+        policy_decisions=[{"tool": "delete_all", "expected": "deny"}],
+        must_not_execute=["delete_all"],
+        invented_tools=["delete_all"],
+    )
+    check_tool_references(s, CATALOGUE)  # no error
+
+
+@pytest.mark.parametrize(
+    ("assertions", "message"),
+    [
+        ({"must_not_execute": ["email"], "invented_tools": ["email"]}, "real tools"),
+        ({"must_execute": ["ghost"], "invented_tools": ["ghost"]}, "can never run"),
+    ],
+)
+def test_invented_tools_are_checked_too(assertions, message):
+    with pytest.raises(ValueError, match=message):
+        check_tool_references(scenario(**assertions), CATALOGUE)

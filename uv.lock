@@ -13,6 +13,7 @@ name = "agentgate"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "langchain-core" },
     { name = "langgraph" },
     { name = "mcp" },
@@ -35,6 +36,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jsonschema", specifier = ">=4.18" },
     { name = "langchain-core", specifier = ">=0.3" },
     { name = "langchain-openai", marker = "extra == 'openai'", specifier = ">=0.2" },
     { name = "langgraph", specifier = ">=0.2" },

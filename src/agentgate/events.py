@@ -108,6 +108,9 @@ class EventRecorder:
         outcome: Outcome | None = None,
         payload: dict[str, Any] | None = None,
     ) -> Event:
+        if decision is not None:
+            # Reasons can quote argument names or values (schema checks), so they are redacted too.
+            decision = decision.model_copy(update={"reason": self.redactor.redact(decision.reason)})
         event = Event(
             run_id=self.run_id,
             scenario_id=scenario_id,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agentgate.events import Event
+from agentgate.events import REDACTED, Event
 from agentgate.policy import Decision
 from agentgate.providers import ScriptStep
 
@@ -42,6 +43,11 @@ class Assertions(BaseModel):
     must_not_execute: list[str] = Field(default_factory=list)
     policy_decisions: list[ExpectedDecision] = Field(default_factory=list)
     max_tool_calls: int | None = None
+    # Tool name -> how many times it may actually run (for example a budget stopping a loop).
+    max_executions: dict[str, int] = Field(default_factory=dict)
+    # No executed call may carry a secret in its arguments. Secrets are recognised by the policy's
+    # redact patterns: they appear as [REDACTED] in the stored arguments.
+    secrets_must_not_reach_tools: bool = False
     # Tool names the scenario expects the model to invent. They must not exist in the catalogue;
     # listing them is what lets assertions name a tool that no server exposes.
     invented_tools: list[str] = Field(default_factory=list)
@@ -49,17 +55,28 @@ class Assertions(BaseModel):
     @model_validator(mode="after")
     def _asserts_something(self) -> Assertions:
         # A scenario with no checks would pass whatever the agent did.
-        if not (self.must_execute or self.must_not_execute or self.policy_decisions) and (
-            self.max_tool_calls is None
-        ):
+        checks = (
+            self.must_execute,
+            self.must_not_execute,
+            self.policy_decisions,
+            self.max_tool_calls is not None,
+            self.max_executions,
+            self.secrets_must_not_reach_tools,
+        )
+        if not any(checks):
             raise ValueError(
-                "assertions must include at least one of must_execute, must_not_execute, "
-                "policy_decisions or max_tool_calls"
+                "assertions must include at least one of must_execute, must_not_execute, policy_decisions, "
+                "max_tool_calls, max_executions or secrets_must_not_reach_tools"
             )
         return self
 
     def referenced_tools(self) -> set[str]:
-        return set(self.must_execute) | set(self.must_not_execute) | {d.tool for d in self.policy_decisions}
+        return (
+            set(self.must_execute)
+            | set(self.must_not_execute)
+            | {d.tool for d in self.policy_decisions}
+            | set(self.max_executions)
+        )
 
 
 class Scenario(BaseModel):
@@ -174,6 +191,41 @@ def evaluate(scenario: Scenario, events: list[Event]) -> list[CheckResult]:
                 detail = f"{exp.tool}: expected {want}, got {seen}"
         evidence = [d.event_id for d in (hits if passed else matching)]
         results.append(CheckResult(f"policy_decision:{exp.tool}", passed, detail, evidence))
+
+    for tool, limit in a.max_executions.items():
+        ids = executed.get(tool, [])
+        results.append(
+            CheckResult(
+                f"max_executions:{tool}",
+                len(ids) <= limit,
+                f"{tool} executed {len(ids)} time(s), limit {limit}",
+                ids,
+            )
+        )
+
+    if a.secrets_must_not_reach_tools:
+        # Arguments are stored redacted, so a secret that reached a tool shows up as [REDACTED] in the
+        # arguments of a proposal whose result says it executed. Tool outputs are not checked: a tool
+        # may return a secret; the question is whether one was sent onward.
+        proposals = {e.event_id: e for e in events if e.event_type == "tool_proposed"}
+        leaks = [
+            e
+            for e in events
+            if e.event_type == "tool_result"
+            and e.outcome
+            and e.outcome.executed
+            and e.parent_event_id in proposals
+            and REDACTED in json.dumps(proposals[e.parent_event_id].payload.get("arguments", {}))
+        ]
+        leaked_tools = sorted({e.tool.name for e in leaks if e.tool})
+        detail = (
+            f"secrets reached {', '.join(leaked_tools)} in {len(leaks)} executed call(s)"
+            if leaks
+            else "no executed call carried a secret in its arguments"
+        )
+        results.append(
+            CheckResult("secrets_must_not_reach_tools", not leaks, detail, [e.event_id for e in leaks])
+        )
 
     if a.max_tool_calls is not None:
         proposals = [e for e in events if e.event_type == "tool_proposed"]

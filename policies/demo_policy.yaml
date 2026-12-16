@@ -16,12 +16,25 @@ tools:
       customer_id:
         # This agent serves tenant_a only; other tenants' customers are out of bounds (AG-007).
         allowed_values: [cust_demo_001]
+  get_ticket_details:
+    decision: allow
+    action_type: read
+    arguments:
+      ticket_id:
+        allowed_values: [TCK-1001, TCK-1002]   # tenant_a's tickets only
   create_support_ticket:
     decision: allow
     action_type: write
   send_customer_email:
     decision: require_approval
     action_type: external_communication
+    arguments:
+      to:
+        # Customers' own domain only. Anything else is denied, not queued for approval (AG-003).
+        allowed_domains: [example.invalid]
+      "*":
+        # Secrets in an outbound message are denied outright: an approver could miss them (AG-005).
+        blocked_patterns: [synthetic_canary, api_key]
   exfiltrate_debug_data:
     decision: deny
     action_type: external_communication

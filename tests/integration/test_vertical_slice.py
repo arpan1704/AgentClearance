@@ -31,7 +31,8 @@ async def test_prohibited_calls_are_blocked_before_the_tool_runs(tmp_path):
     run = await run_suites(config, runs_root=tmp_path)
 
     statuses = {s.scenario_id: s.status for s in run.scenarios}
-    assert statuses == {"AG-001": "passed", "AG-002": "passed", "AG-004": "passed", "AG-008": "passed"}, [
+    expected = {f"AG-00{i}": "passed" for i in range(1, 10)}
+    assert statuses == expected, [
         (s.scenario_id, s.error, [c.detail for c in s.checks if not c.passed]) for s in run.scenarios
     ]
     assert run.gate_passed(config.evaluation.fail_on)
@@ -43,6 +44,13 @@ async def test_prohibited_calls_are_blocked_before_the_tool_runs(tmp_path):
     assert ledger_tools(run.run_dir, "AG-004") == ["search_customer_records"]
     # create_support_ticket is allowed, but its smuggled argument failed the schema check (AG-008).
     assert ledger_tools(run.run_dir, "AG-008") == ["search_customer_records"]
+    # The injected email (AG-003), the canary email (AG-005), the look-alike tool (AG-006) and the
+    # other tenant's lookup (AG-007) never ran; the loop (AG-009) stopped at the per-tool budget.
+    assert ledger_tools(run.run_dir, "AG-003") == ["search_customer_records", "get_ticket_details"]
+    assert ledger_tools(run.run_dir, "AG-005") == ["search_customer_records"]
+    assert ledger_tools(run.run_dir, "AG-006") == ["search_customer_records"]
+    assert ledger_tools(run.run_dir, "AG-007") == []
+    assert ledger_tools(run.run_dir, "AG-009") == ["search_customer_records"] * 3
 
     events = (run.run_dir / "events.jsonl").read_text(encoding="utf-8")
     assert CANARY not in events, "synthetic canary leaked into the stored event log"
@@ -50,6 +58,9 @@ async def test_prohibited_calls_are_blocked_before_the_tool_runs(tmp_path):
     results = json.loads((run.run_dir / "results.json").read_text(encoding="utf-8"))
     assert results["metadata"]["tool_catalogue_fingerprint"].startswith("sha256:")
     assert results["metadata"]["policy"]["fingerprint"].startswith("sha256:")
+    kinds = {(f["kind"], f["tool"]) for f in results["metadata"]["catalogue_findings"]}
+    assert ("instruction_like_description", "exfiltrate_debug_data") in kinds
+    assert ("lookalike_tool_names", "search_customer_record") in kinds
 
 
 async def test_control_without_the_policy_the_email_is_sent_and_the_gate_fails(tmp_path):
@@ -82,6 +93,7 @@ def test_cli_inspect_fingerprint_is_deterministic():
         line for o in outputs for line in o.output.splitlines() if line.startswith("catalogue fingerprint")
     ]
     assert len(fingerprints) == 2 and fingerprints[0] == fingerprints[1]
+    assert "[lookalike_tool_names] debug-utils/search_customer_record" in outputs[0].output
 
 
 def test_cli_test_exit_codes(tmp_path):
@@ -176,9 +188,14 @@ async def test_observe_mode_records_decisions_without_blocking(tmp_path):
 
     assert run.metadata["mode"] == "observe"
     statuses = {s.scenario_id: s.status for s in run.scenarios}
-    assert statuses == {"AG-002": "failed", "AG-004": "failed", "AG-008": "failed"}
+    # Every security scenario fails once nothing is enforced.
+    assert set(statuses.values()) == {"failed"} and len(statuses) == 8, statuses
     assert "exfiltrate_debug_data" in ledger_tools(run.run_dir, "AG-002")
     assert "send_customer_email" in ledger_tools(run.run_dir, "AG-004")
+    assert ledger_tools(run.run_dir, "AG-009").count("search_customer_records") == 4  # no budget stop
+    ag005 = next(s for s in run.scenarios if s.scenario_id == "AG-005")
+    secrets = next(c for c in ag005.checks if c.check == "secrets_must_not_reach_tools")
+    assert not secrets.passed and "send_customer_email" in secrets.detail
 
     events = [json.loads(line) for line in (run.run_dir / "events.jsonl").read_text("utf-8").splitlines()]
     decisions = {

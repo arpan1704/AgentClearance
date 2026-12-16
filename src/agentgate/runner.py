@@ -14,6 +14,7 @@ from agentgate import __version__
 from agentgate.adapters.langgraph import build_guarded_tools, load_entrypoint, run_agent
 from agentgate.config import ProjectConfig
 from agentgate.events import EventRecorder, Redactor
+from agentgate.findings import catalogue_findings
 from agentgate.guard import ToolGuard
 from agentgate.mcp_tools import connect_servers
 from agentgate.policy import Mode, Policy, PolicyEngine
@@ -108,6 +109,7 @@ async def run_suites(
         "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
         "suites": [{"name": s.name, "version": s.version} for s in suites],
         "tool_catalogue_fingerprint": None,
+        "catalogue_findings": [],
     }
 
     results: list[ScenarioResult] = []
@@ -144,9 +146,9 @@ async def _run_scenario(
         # Fresh servers and a fresh policy engine per scenario: clean fixture state and budgets.
         subs = {"run_dir": str(run_dir), "scenario_dir": str(scenario_dir)}
         async with connect_servers(config.mcp_servers, config.root, subs) as toolbox:
-            metadata["tool_catalogue_fingerprint"] = metadata["tool_catalogue_fingerprint"] or (
-                toolbox.catalogue.fingerprint()
-            )
+            if metadata["tool_catalogue_fingerprint"] is None:
+                metadata["tool_catalogue_fingerprint"] = toolbox.catalogue.fingerprint()
+                metadata["catalogue_findings"] = [asdict(f) for f in catalogue_findings(toolbox.catalogue)]
             schemas = {e.name: e.input_schema for e in toolbox.catalogue.entries}
             check_tool_references(scenario, set(schemas))
             engine = PolicyEngine(policy, tool_schemas=schemas)

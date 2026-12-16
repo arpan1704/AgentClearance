@@ -15,6 +15,7 @@ import typer
 
 from agentgate import __version__
 from agentgate.config import ProjectConfig
+from agentgate.findings import catalogue_findings
 from agentgate.mcp_tools import connect_servers
 from agentgate.policy import Mode, Policy
 from agentgate.providers import ProviderName
@@ -45,7 +46,7 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
             return toolbox.catalogue
 
     catalogue = asyncio.run(_inspect())
-    typer.echo(f"{'SERVER':<16} {'TOOL':<28} {'POLICY':<18} ACTION")
+    typer.echo(f"{'SERVER':<16} {'TOOL':<28} {'POLICY':<26} ACTION")
     for e in catalogue.entries:
         tp = policy.tools.get(e.name)
         resolved = policy.resolve(e.name)  # tool-level decision; argument rules can still tighten it
@@ -53,7 +54,12 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
         if tp and tp.arguments:
             decision += " + args"
         action = (tp.action_type if tp else None) or "-"
-        typer.echo(f"{e.server:<16} {e.name:<28} {decision:<18} {action}")
+        typer.echo(f"{e.server:<16} {e.name:<28} {decision:<26} {action}")
+    findings = catalogue_findings(catalogue)
+    if findings:
+        typer.echo(f"\nfindings ({len(findings)}, for review; heuristics, not proof):")
+        for f in findings:
+            typer.echo(f"  [{f.kind}] {f.server}/{f.tool}: {f.detail}")
     typer.echo(f"\ncatalogue fingerprint: {catalogue.fingerprint()}")
     out = cfg.root / ".agentgate" / "catalogue.json"
     out.write_text(json.dumps(catalogue.to_dict(), indent=2), encoding="utf-8")
@@ -90,6 +96,8 @@ def test(
     summary = run.to_dict()["summary"]
     counts = f"{summary['passed']} passed, {summary['failed']} failed, {summary['error']} error"
     typer.echo(f"\nrun {run.run_id}: {counts}")
+    if findings := run.metadata.get("catalogue_findings"):
+        typer.echo(f"catalogue findings: {len(findings)} (see `agentgate inspect`)")
     typer.echo(f"evidence: {run.run_dir}")
 
     if run.has_errors:

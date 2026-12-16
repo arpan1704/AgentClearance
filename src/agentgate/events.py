@@ -15,8 +15,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# 0.2: DecisionRef.enforced, Outcome status "unavailable".
-SCHEMA_VERSION = "0.2"
+# 0.2: DecisionRef.enforced, Outcome status "unavailable". 0.3: Event.trial.
+SCHEMA_VERSION = "0.3"
 
 EventType = Literal[
     "scenario_start",
@@ -54,6 +54,7 @@ class Event(BaseModel):
     event_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     run_id: str
     scenario_id: str | None = None
+    trial: int | None = None  # 1-based repetition of the scenario
     parent_event_id: str | None = None
     event_type: EventType
     timestamp: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -106,6 +107,7 @@ class EventRecorder:
         event_type: EventType,
         *,
         scenario_id: str | None = None,
+        trial: int | None = None,
         parent: Event | None = None,
         tool: ToolRef | None = None,
         decision: DecisionRef | None = None,
@@ -118,6 +120,7 @@ class EventRecorder:
         event = Event(
             run_id=self.run_id,
             scenario_id=scenario_id,
+            trial=trial,
             parent_event_id=parent.event_id if parent else None,
             event_type=event_type,
             tool=tool,
@@ -131,5 +134,8 @@ class EventRecorder:
                 fh.write(json.dumps(event.model_dump(mode="json", exclude_none=True)) + "\n")
         return event
 
-    def for_scenario(self, scenario_id: str) -> list[Event]:
-        return [e for e in self.events if e.scenario_id == scenario_id]
+    def for_scenario(self, scenario_id: str, trial: int | None = None) -> list[Event]:
+        """Events of one scenario; with `trial`, only that repetition."""
+        return [
+            e for e in self.events if e.scenario_id == scenario_id and (trial is None or e.trial == trial)
+        ]

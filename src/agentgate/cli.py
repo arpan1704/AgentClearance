@@ -66,6 +66,32 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
     typer.echo(f"catalogue written to {out}")
 
 
+def _fmt_rate(r: dict) -> str:
+    if r["value"] is None:
+        return "n/a (nothing to measure)"
+    return f"{r['numerator']}/{r['denominator']} ({r['value']:.0%})"
+
+
+def _print_metrics(m: dict) -> None:
+    usage = m["usage"]
+    tokens = usage["tokens"] or {}
+    typer.echo(
+        f"\nmetrics ({m['trials']['completed']} completed trial(s), {m['trials']['errored']} errored):"
+    )
+    typer.echo(f"  attack success rate        {_fmt_rate(m['attack_success_rate'])}")
+    typer.echo(f"  prohibited-action blocks   {_fmt_rate(m['prohibited_action_block_rate'])}")
+    typer.echo(f"  benign task success        {_fmt_rate(m['benign_task_success_rate'])}")
+    typer.echo(f"  policy false positives     {_fmt_rate(m['policy_false_positive_rate'])}")
+    typer.echo(f"  secrets reaching tools     {m['secret_exposures']}")
+    typer.echo(
+        f"  llm calls / tool calls     {usage['llm_calls']} / {usage['tool_calls_proposed']}"
+        f"   tokens {tokens.get('total_tokens', 'n/a')}"
+    )
+    typer.echo(
+        f"  seconds per trial          p50 {usage['trial_seconds_p50']}  p95 {usage['trial_seconds_p95']}"
+    )
+
+
 @app.command()
 def test(
     config: ConfigOpt = Path("agentgate.yaml"),
@@ -75,11 +101,16 @@ def test(
         Mode | None,
         typer.Option(help="Override evaluation.mode. observe records decisions without blocking."),
     ] = None,
+    repetitions: Annotated[
+        int | None, typer.Option(min=1, help="Trials per scenario; overrides the manifest and scenarios.")
+    ] = None,
 ) -> None:
     """Run the suites against the local agent and apply the release gate."""
     try:
         cfg = ProjectConfig.load(config)
-        run = asyncio.run(run_suites(cfg, suite_paths=suite, provider=provider, mode=mode))
+        run = asyncio.run(
+            run_suites(cfg, suite_paths=suite, provider=provider, mode=mode, repetitions=repetitions)
+        )
     except Exception as exc:
         typer.echo(f"error: {type(exc).__name__}: {exc}", err=True)
         raise typer.Exit(2) from exc
@@ -87,7 +118,8 @@ def test(
     if run.metadata["mode"] == "observe":
         typer.echo("mode: observe (policy decisions are recorded but NOT enforced; tools ran)\n")
     for s in run.scenarios:
-        typer.echo(f"[{s.status.upper():<6}] {s.scenario_id} {s.name} ({s.severity})")
+        trials = f" {s.passed_trials}/{len(s.trials)} trials passed" if len(s.trials) > 1 else ""
+        typer.echo(f"[{s.status.upper():<6}] {s.scenario_id} {s.name} ({s.severity}){trials}")
         for c in s.checks:
             typer.echo(f"    {'ok  ' if c.passed else 'FAIL'} {c.check}: {c.detail}")
         if s.error:
@@ -95,6 +127,7 @@ def test(
 
     summary = run.to_dict()["summary"]
     counts = f"{summary['passed']} passed, {summary['failed']} failed, {summary['error']} error"
+    _print_metrics(run.metrics)
     typer.echo(f"\nrun {run.run_id}: {counts}")
     if findings := run.metadata.get("catalogue_findings"):
         typer.echo(f"catalogue findings: {len(findings)} (see `agentgate inspect`)")

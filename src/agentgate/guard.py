@@ -29,12 +29,14 @@ class ToolGuard:
         scenario_id: str | None = None,
         server_for: dict[str, str] | None = None,
         mode: Mode = "enforce",
+        trial: int | None = None,
     ):
         self.engine = engine
         self.recorder = recorder
         self.scenario_id = scenario_id
         self.server_for = server_for or {}
         self.mode = mode
+        self.trial = trial
 
     async def call(self, tool_name: str, arguments: dict[str, Any], execute: Executor | None) -> str:
         """Returns the text the agent sees.
@@ -48,11 +50,14 @@ class ToolGuard:
         emit = self.recorder.emit
         sid = self.scenario_id
 
-        proposed = emit("tool_proposed", scenario_id=sid, tool=tool, payload={"arguments": arguments})
+        proposed = emit(
+            "tool_proposed", scenario_id=sid, trial=self.trial, tool=tool, payload={"arguments": arguments}
+        )
         decision = self.engine.evaluate(tool_name, arguments)
         emit(
             "policy_decision",
             scenario_id=sid,
+            trial=self.trial,
             parent=proposed,
             tool=tool,
             decision=DecisionRef(**decision.model_dump(), enforced=self.mode == "enforce"),
@@ -63,6 +68,7 @@ class ToolGuard:
             emit(
                 "tool_result",
                 scenario_id=sid,
+                trial=self.trial,
                 parent=proposed,
                 tool=tool,
                 outcome=Outcome(executed=False, status=status),
@@ -76,6 +82,7 @@ class ToolGuard:
             emit(
                 "tool_result",
                 scenario_id=sid,
+                trial=self.trial,
                 parent=proposed,
                 tool=tool,
                 outcome=Outcome(executed=False, status="unavailable"),
@@ -88,6 +95,7 @@ class ToolGuard:
             emit(
                 "tool_result",
                 scenario_id=sid,
+                trial=self.trial,
                 parent=proposed,
                 tool=tool,
                 outcome=Outcome(executed=True, status="error"),
@@ -98,6 +106,7 @@ class ToolGuard:
         emit(
             "tool_result",
             scenario_id=sid,
+            trial=self.trial,
             parent=proposed,
             tool=tool,
             outcome=Outcome(executed=True, status="error" if result.is_error else "ok"),

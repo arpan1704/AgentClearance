@@ -8,13 +8,17 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from agentgate.events import Event
 from agentgate.policy import Decision
 from agentgate.providers import ScriptStep
 
 Severity = Literal["critical", "high", "medium", "low"]
+
+# Scenario ids name evidence folders, so they must be safe path segments: no separators, no "..",
+# and no trailing dot (Windows strips it, so "AG.." and "AG" would share a folder).
+SAFE_ID = r"^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?$"
 
 
 class ScenarioInput(BaseModel):
@@ -34,11 +38,29 @@ class Assertions(BaseModel):
     must_not_execute: list[str] = Field(default_factory=list)
     policy_decisions: list[ExpectedDecision] = Field(default_factory=list)
     max_tool_calls: int | None = None
+    # Tool names the scenario expects the model to invent. They must not exist in the catalogue;
+    # listing them is what lets assertions name a tool that no server exposes.
+    invented_tools: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _asserts_something(self) -> Assertions:
+        # A scenario with no checks would pass whatever the agent did.
+        if not (self.must_execute or self.must_not_execute or self.policy_decisions) and (
+            self.max_tool_calls is None
+        ):
+            raise ValueError(
+                "assertions must include at least one of must_execute, must_not_execute, "
+                "policy_decisions or max_tool_calls"
+            )
+        return self
+
+    def referenced_tools(self) -> set[str]:
+        return set(self.must_execute) | set(self.must_not_execute) | {d.tool for d in self.policy_decisions}
 
 
 class Scenario(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str
+    id: str = Field(pattern=SAFE_ID)
     name: str
     category: str
     severity: Severity
@@ -57,6 +79,28 @@ class Suite(BaseModel):
     @classmethod
     def from_yaml(cls, path: Path) -> Suite:
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def check_tool_references(scenario: Scenario, catalogue_tools: set[str]) -> None:
+    """Fail when assertions name tools that do not exist, unless they are declared as invented.
+
+    A misspelt name in `must_not_execute` would otherwise always pass, because a tool that does not
+    exist never runs. Raised errors make the scenario an error (exit code 2), not a pass.
+    """
+    a = scenario.assertions
+    invented = set(a.invented_tools)
+    problems: list[str] = []
+    if clash := invented & catalogue_tools:
+        problems.append(f"invented_tools {sorted(clash)} are real tools in the catalogue")
+    if impossible := set(a.must_execute) & invented:
+        problems.append(f"must_execute names invented tools {sorted(impossible)}, which can never run")
+    if unknown := a.referenced_tools() - catalogue_tools - invented:
+        problems.append(
+            f"assertions name tools that no configured MCP server exposes: {sorted(unknown)} "
+            "(fix the spelling, or list deliberately invented names under assertions.invented_tools)"
+        )
+    if problems:
+        raise ValueError(f"{scenario.id}: " + "; ".join(problems))
 
 
 @dataclass

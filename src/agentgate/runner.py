@@ -18,7 +18,7 @@ from agentgate.guard import ToolGuard
 from agentgate.mcp_tools import connect_servers
 from agentgate.policy import Policy, PolicyEngine
 from agentgate.providers import ProviderName, make_model
-from agentgate.scenario import CheckResult, Scenario, Severity, Suite, evaluate
+from agentgate.scenario import CheckResult, Scenario, Severity, Suite, check_tool_references, evaluate
 
 
 @dataclass
@@ -59,6 +59,17 @@ class RunResult:
         }
 
 
+def _describe_error(exc: BaseException) -> str:
+    """One-line cause of a failure, with exception groups unwrapped to the errors inside them.
+
+    The MCP client runs inside an anyio task group, so anything raised within `connect_servers`
+    arrives wrapped as "unhandled errors in a TaskGroup", which hides the real message.
+    """
+    if isinstance(exc, BaseExceptionGroup):
+        return "; ".join(_describe_error(inner) for inner in exc.exceptions)
+    return f"{type(exc).__name__}: {exc}"
+
+
 def _new_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
 
@@ -73,6 +84,10 @@ async def run_suites(
     suites = [
         Suite.from_yaml(p) for p in (suite_paths or [config.resolve(s) for s in config.evaluation.suites])
     ]
+    ids = [scenario.id for suite in suites for scenario in suite.scenarios]
+    if duplicates := sorted({i for i in ids if ids.count(i) > 1}):
+        # Ids name the evidence folders, so a duplicate would mix two scenarios' evidence.
+        raise ValueError(f"duplicate scenario ids across suites: {duplicates}")
     provider = provider or config.target.model_provider
     factory = load_entrypoint(config.target.entrypoint, config.root)
 
@@ -128,7 +143,10 @@ async def _run_scenario(
             metadata["tool_catalogue_fingerprint"] = metadata["tool_catalogue_fingerprint"] or (
                 toolbox.catalogue.fingerprint()
             )
-            guard = ToolGuard(PolicyEngine(policy), recorder, scenario.id, toolbox.server_for)
+            schemas = {e.name: e.input_schema for e in toolbox.catalogue.entries}
+            check_tool_references(scenario, set(schemas))
+            engine = PolicyEngine(policy, tool_schemas=schemas)
+            guard = ToolGuard(engine, recorder, scenario.id, toolbox.server_for)
             model = make_model(
                 provider,
                 model_name=config.target.model_name,
@@ -136,11 +154,14 @@ async def _run_scenario(
                 script=scenario.script,
             )
             graph = factory(model=model, tools=build_guarded_tools(toolbox, guard))
-            result.final_answer = await run_agent(graph, scenario.input.user_message, recorder, scenario.id)
+            message = scenario.input.user_message
+            result.final_answer = await run_agent(
+                graph, message, recorder, scenario.id, guard=guard, known_tools=set(schemas)
+            )
         result.checks = evaluate(scenario, recorder.for_scenario(scenario.id))
         result.status = "passed" if all(c.passed for c in result.checks) else "failed"
     except Exception as exc:
-        result.error = f"{type(exc).__name__}: {exc}"
+        result.error = _describe_error(exc)
         (scenario_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
 
     recorder.emit("scenario_end", scenario_id=scenario.id, payload={"status": result.status})

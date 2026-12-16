@@ -1,6 +1,6 @@
 import json
 
-from agentgate.events import REDACTED, EventRecorder, Redactor
+from agentgate.events import REDACTED, DecisionRef, EventRecorder, Redactor
 from agentgate.guard import ToolExecution, ToolGuard
 from agentgate.policy import Policy, PolicyEngine
 
@@ -82,3 +82,11 @@ def test_redactor_handles_nested_values_and_bearer_tokens():
     r = Redactor(["synthetic_canary", "api_key"])
     out = r.redact({"a": [CANARY, {"h": "Bearer abcdefghijklmnop1234"}], "n": 3})
     assert out == {"a": [REDACTED, {"h": REDACTED}], "n": 3}
+
+
+def test_decision_reasons_are_redacted(tmp_path):
+    recorder = EventRecorder("run-1", tmp_path / "events.jsonl", Redactor(["synthetic_canary"]))
+    reason = f"unexpected argument(s): {CANARY}"
+    event = recorder.emit("policy_decision", decision=DecisionRef(result="deny", rule_id="R", reason=reason))
+    assert CANARY not in event.decision.reason
+    assert CANARY not in (tmp_path / "events.jsonl").read_text(encoding="utf-8")

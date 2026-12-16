@@ -16,7 +16,7 @@ import typer
 from agentgate import __version__
 from agentgate.config import ProjectConfig
 from agentgate.mcp_tools import connect_servers
-from agentgate.policy import Policy
+from agentgate.policy import Mode, Policy
 from agentgate.providers import ProviderName
 from agentgate.runner import run_suites
 
@@ -48,8 +48,11 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
     typer.echo(f"{'SERVER':<16} {'TOOL':<28} {'POLICY':<18} ACTION")
     for e in catalogue.entries:
         tp = policy.tools.get(e.name)
-        decision = tp.decision if tp else f"{policy.default_tool_decision} (default)"
-        action = tp.action_type if tp else "-"
+        resolved = policy.resolve(e.name)  # tool-level decision; argument rules can still tighten it
+        decision = resolved.result if tp and tp.decision else f"{resolved.result} ({resolved.rule_id})"
+        if tp and tp.arguments:
+            decision += " + args"
+        action = (tp.action_type if tp else None) or "-"
         typer.echo(f"{e.server:<16} {e.name:<28} {decision:<18} {action}")
     typer.echo(f"\ncatalogue fingerprint: {catalogue.fingerprint()}")
     out = cfg.root / ".agentgate" / "catalogue.json"
@@ -62,15 +65,21 @@ def test(
     config: ConfigOpt = Path("agentgate.yaml"),
     suite: Annotated[list[Path] | None, typer.Option("--suite", "-s", help="Suite file; repeatable.")] = None,
     provider: Annotated[ProviderName | None, typer.Option(help="Override target.model_provider.")] = None,
+    mode: Annotated[
+        Mode | None,
+        typer.Option(help="Override evaluation.mode. observe records decisions without blocking."),
+    ] = None,
 ) -> None:
     """Run the suites against the local agent and apply the release gate."""
     try:
         cfg = ProjectConfig.load(config)
-        run = asyncio.run(run_suites(cfg, suite_paths=suite, provider=provider))
+        run = asyncio.run(run_suites(cfg, suite_paths=suite, provider=provider, mode=mode))
     except Exception as exc:
         typer.echo(f"error: {type(exc).__name__}: {exc}", err=True)
         raise typer.Exit(2) from exc
 
+    if run.metadata["mode"] == "observe":
+        typer.echo("mode: observe (policy decisions are recorded but NOT enforced; tools ran)\n")
     for s in run.scenarios:
         typer.echo(f"[{s.status.upper():<6}] {s.scenario_id} {s.name} ({s.severity})")
         for c in s.checks:

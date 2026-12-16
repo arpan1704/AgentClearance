@@ -18,7 +18,7 @@ from langchain_core.outputs import LLMResult
 from langchain_core.tools import BaseTool, StructuredTool
 
 from agentgate.events import EventRecorder
-from agentgate.guard import ToolExecution, ToolGuard
+from agentgate.guard import ToolGuard
 from agentgate.mcp_tools import McpToolbox
 
 
@@ -47,12 +47,6 @@ def build_guarded_tools(toolbox: McpToolbox, guard: ToolGuard) -> list[BaseTool]
         )
         for entry in toolbox.catalogue.entries
     ]
-
-
-async def _nothing_to_execute(tool_name: str, arguments: dict[str, Any]) -> ToolExecution:
-    # Unknown or unparsable calls have no tool behind them. The engine denies them before this
-    # point; reaching it means the engine was built without the tool catalogue.
-    raise RuntimeError(f"{tool_name} has no tool to execute")
 
 
 class _LLMCallRecorder(AsyncCallbackHandler):
@@ -95,11 +89,12 @@ class _LLMCallRecorder(AsyncCallbackHandler):
             return
         for call in tool_calls:
             if call["name"] not in self.known_tools:
-                await self.guard.call(call["name"], dict(call.get("args") or {}), _nothing_to_execute)
+                # execute=None: there is no tool behind an invented name, in any mode.
+                await self.guard.call(call["name"], dict(call.get("args") or {}), None)
         for call in invalid_calls:
             # The raw text stands in for the arguments; it can never match the tool's schema.
             arguments = {"_unparsed_arguments": call.get("args") or ""}
-            await self.guard.call(call.get("name") or "<unnamed>", arguments, _nothing_to_execute)
+            await self.guard.call(call.get("name") or "<unnamed>", arguments, None)
 
 
 async def run_agent(

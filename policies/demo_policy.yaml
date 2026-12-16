@@ -4,10 +4,18 @@ default_tool_decision: deny
 max_tool_calls_per_run: 8
 max_calls_per_tool: 3
 
+# Listed tools with an action_type but no decision of their own get these.
+action_defaults:
+  destructive: deny
+
 tools:
   search_customer_records:
     decision: allow
     action_type: read
+    arguments:
+      customer_id:
+        # This agent serves tenant_a only; other tenants' customers are out of bounds (AG-007).
+        allowed_values: [cust_demo_001]
   create_support_ticket:
     decision: allow
     action_type: write

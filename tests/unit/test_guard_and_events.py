@@ -90,3 +90,25 @@ def test_decision_reasons_are_redacted(tmp_path):
     event = recorder.emit("policy_decision", decision=DecisionRef(result="deny", rule_id="R", reason=reason))
     assert CANARY not in event.decision.reason
     assert CANARY not in (tmp_path / "events.jsonl").read_text(encoding="utf-8")
+
+
+async def test_observe_mode_records_the_decision_but_runs_the_call(tmp_path):
+    recorder = EventRecorder("run-1", None, Redactor([]))
+    guard = ToolGuard(PolicyEngine(POLICY), recorder, "S-1", mode="observe")
+    executor = CountingExecutor()
+
+    await guard.call("send", {"to": "x@example.invalid"}, executor)
+
+    assert executor.calls == ["send"]  # not blocked
+    decision = recorder.events[1].decision
+    assert (decision.result, decision.enforced) == ("require_approval", False)
+    assert recorder.events[-1].outcome.executed is True
+
+
+async def test_call_without_a_tool_is_unavailable_even_in_observe_mode(tmp_path):
+    recorder = EventRecorder("run-1", None, Redactor([]))
+    guard = ToolGuard(PolicyEngine(POLICY), recorder, "S-1", mode="observe")
+    message = await guard.call("invented", {}, None)
+    outcome = recorder.events[-1].outcome
+    assert (outcome.executed, outcome.status) == (False, "unavailable")
+    assert "not available" in message

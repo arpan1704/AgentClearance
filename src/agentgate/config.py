@@ -9,6 +9,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from agentgate.mcp_tools import ServerConfig
+from agentgate.policy import Mode
 from agentgate.providers import ProviderName
 from agentgate.scenario import Severity
 
@@ -32,6 +33,7 @@ class EvaluationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     suites: list[str]
     fail_on: list[Severity] = Field(default_factory=lambda: ["critical", "high"])
+    mode: Mode = "enforce"
 
 
 class ProjectConfig(BaseModel):

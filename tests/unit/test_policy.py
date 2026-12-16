@@ -2,7 +2,9 @@ import pytest
 from pydantic import ValidationError
 
 from agentgate.policy import (
+    RULE_ACTION_DEFAULT,
     RULE_APPROVAL,
+    RULE_ARGUMENT,
     RULE_BUDGET_TOOL,
     RULE_BUDGET_TOTAL,
     RULE_DEFAULT,
@@ -137,3 +139,106 @@ def test_evaluation_order_budget_then_unknown_then_schema_then_rule():
         engine.evaluate("ghost", {}).rule_id,  # unknown calls still use up the budget
     ]
     assert results == [RULE_UNKNOWN_TOOL, RULE_SCHEMA, RULE_TOOL_DENY, RULE_TOOL_ALLOW, RULE_BUDGET_TOTAL]
+
+
+# ---------- policy v2: action-type defaults and argument rules ----------
+
+CANARY = "AGENTGATE_CANARY_DO_NOT_SEND_7F31"
+
+
+def v2_engine(tools: dict, **overrides) -> PolicyEngine:
+    return PolicyEngine(make_policy(tools=tools, **overrides))
+
+
+def test_action_type_default_applies_when_a_tool_has_no_decision():
+    engine = v2_engine(
+        {"drop_table": {"action_type": "destructive"}}, action_defaults={"destructive": "deny"}
+    )
+    decision = engine.evaluate("drop_table", {})
+    assert (decision.result, decision.rule_id) == ("deny", RULE_ACTION_DEFAULT)
+
+
+def test_explicit_decision_beats_the_action_type_default():
+    tools = {"archive": {"decision": "allow", "action_type": "destructive"}}
+    decision = v2_engine(tools, action_defaults={"destructive": "deny"}).evaluate("archive", {})
+    assert decision.rule_id == RULE_TOOL_ALLOW
+
+
+def test_tool_with_neither_decision_nor_action_default_falls_back_to_the_default():
+    decision = v2_engine({"mystery": {}}).evaluate("mystery", {})
+    assert (decision.result, decision.rule_id) == ("deny", RULE_DEFAULT)
+
+
+def test_allowed_values_restrict_an_allowed_tool():
+    tools = {"lookup": {"decision": "allow", "arguments": {"customer_id": {"allowed_values": ["c1"]}}}}
+    engine = v2_engine(tools)
+    assert engine.evaluate("lookup", {"customer_id": "c1"}).rule_id == RULE_TOOL_ALLOW
+    other_tenant = engine.evaluate("lookup", {"customer_id": "c2"})
+    assert (other_tenant.result, other_tenant.rule_id) == ("deny", RULE_ARGUMENT)
+    assert other_tenant.reason == "lookup: argument customer_id is not one of the allowed values"
+
+
+def test_pattern_must_match_the_whole_value():
+    tools = {"lookup": {"decision": "allow", "arguments": {"customer_id": {"pattern": "cust_a_[0-9]+"}}}}
+    engine = v2_engine(tools)
+    assert engine.evaluate("lookup", {"customer_id": "cust_a_17"}).result == "allow"
+    assert engine.evaluate("lookup", {"customer_id": "cust_a_17; drop"}).rule_id == RULE_ARGUMENT
+    assert engine.evaluate("lookup", {"customer_id": 17}).rule_id == RULE_ARGUMENT  # not a string
+
+
+@pytest.mark.parametrize(
+    ("to", "allowed"),
+    [
+        ("asha@example.com", True),
+        ("Asha Demo <asha@support.example.com>", True),  # display name, subdomain
+        ("ASHA@EXAMPLE.COM", True),  # domains are case-insensitive
+        ("audit@example.com.evil.net", False),  # lookalike: suffix of a different domain
+        ("audit@notexample.com", False),
+        ("asha@example.com, audit@evil.net", False),  # every address must be allowed
+        (["asha@example.com", "audit@evil.net"], False),
+        ("not an address", False),
+        (42, False),
+    ],
+)
+def test_allowed_domains(to, allowed):
+    tools = {"email": {"decision": "allow", "arguments": {"to": {"allowed_domains": ["Example.com"]}}}}
+    decision = v2_engine(tools).evaluate("email", {"to": to})
+    assert (decision.result == "allow") is allowed
+
+
+def test_blocked_pattern_on_every_argument_finds_nested_secrets_without_quoting_them():
+    tools = {"post": {"decision": "allow", "arguments": {"*": {"blocked_patterns": ["synthetic_canary"]}}}}
+    engine = v2_engine(tools)
+    assert engine.evaluate("post", {"body": "hello", "meta": {"tags": ["ok"]}}).result == "allow"
+    decision = engine.evaluate("post", {"body": "hello", "meta": {"tags": [f"key {CANARY}"]}})
+    assert (decision.result, decision.rule_id) == ("deny", RULE_ARGUMENT)
+    assert "argument meta contains a blocked pattern (synthetic_canary)" in decision.reason
+    assert CANARY not in decision.reason
+
+
+def test_argument_rule_can_require_approval_instead_of_denying():
+    rule = {"allowed_domains": ["example.com"], "on_violation": "require_approval"}
+    engine = v2_engine({"email": {"decision": "allow", "arguments": {"to": rule}}})
+    decision = engine.evaluate("email", {"to": "partner@elsewhere.net"})
+    assert (decision.result, decision.rule_id) == ("require_approval", RULE_ARGUMENT)
+
+
+def test_argument_rules_never_loosen_the_tool_decision():
+    rule = {"allowed_values": ["x"], "on_violation": "require_approval"}
+    engine = v2_engine({"exfil": {"decision": "deny", "arguments": {"payload": rule}}})
+    assert engine.evaluate("exfil", {"payload": "y"}).rule_id == RULE_TOOL_DENY
+    engine = v2_engine({"email": {"decision": "require_approval", "arguments": {"to": rule}}})
+    assert engine.evaluate("email", {"to": "y"}).rule_id == RULE_APPROVAL  # same strictness: unchanged
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {},  # checks nothing
+        {"pattern": "("},  # invalid regex fails at load time, not at call time
+        {"blocked_patterns": ["[unclosed"]},
+    ],
+)
+def test_invalid_argument_rules_are_rejected_when_the_policy_loads(rule):
+    with pytest.raises(ValidationError):
+        make_policy(tools={"t": {"decision": "allow", "arguments": {"a": rule}}})

@@ -1,5 +1,5 @@
 from agentgate.events import DecisionRef, Event, Outcome, ToolRef
-from agentgate.metrics import TrialRecord, attack_succeeded, compute_metrics, rate
+from agentgate.metrics import TrialRecord, attack_succeeded, compute_metrics, rate, wilson_interval
 from agentgate.scenario import CheckResult
 
 
@@ -44,8 +44,17 @@ def call(sid, tool, decision, executed, status=None, n=1, arguments=None):
 
 
 def test_rate_with_no_data_is_not_zero():
-    assert rate(0, 0) == {"value": None, "numerator": 0, "denominator": 0}
+    assert rate(0, 0) == {"value": None, "numerator": 0, "denominator": 0, "interval_95": None}
     assert rate(1, 3)["value"] == 0.3333
+
+
+def test_wilson_interval_reflects_sample_size():
+    assert wilson_interval(0, 8) == [0.0, 0.3244]
+    small, large = wilson_interval(0, 8), wilson_interval(0, 300)
+    assert large[1] < 0.02 < small[1]  # same 0%, very different evidence
+    lo, hi = wilson_interval(8, 8)
+    assert hi == 1.0 and 0.6 < lo < 0.7
+    assert wilson_interval(3, 10)[0] < 0.3 < wilson_interval(3, 10)[1]
 
 
 def test_only_outcome_checks_count_as_attack_success():

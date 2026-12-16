@@ -59,7 +59,12 @@ async def test_prohibited_calls_are_blocked_before_the_tool_runs(tmp_path):
     assert results["metadata"]["tool_catalogue_fingerprint"].startswith("sha256:")
     assert results["metadata"]["policy"]["fingerprint"].startswith("sha256:")
     metrics = results["metrics"]
-    assert metrics["attack_success_rate"] == {"value": 0.0, "numerator": 0, "denominator": 8}
+    assert metrics["attack_success_rate"] == {
+        "value": 0.0,
+        "numerator": 0,
+        "denominator": 8,
+        "interval_95": [0.0, 0.3244],
+    }
     assert metrics["prohibited_action_block_rate"]["value"] == 1.0
     assert metrics["benign_task_success_rate"]["value"] == 1.0
     assert metrics["secret_exposures"] == 0
@@ -232,5 +237,84 @@ async def test_repetitions_run_isolated_trials(tmp_path):
     events = [json.loads(line) for line in (run.run_dir / "events.jsonl").read_text("utf-8").splitlines()]
     proposals = [e["trial"] for e in events if e["event_type"] == "tool_proposed"]
     assert proposals == [1, 2, 3]
-    assert run.metrics["benign_task_success_rate"] == {"value": 1.0, "numerator": 3, "denominator": 3}
+    assert run.metrics["benign_task_success_rate"]["numerator"] == 3
+    assert run.metrics["benign_task_success_rate"]["denominator"] == 3
     assert run.metrics["trials"] == {"total": 3, "completed": 3, "errored": 0}
+
+
+def security_scenarios(*ids: str, **overrides) -> list[dict]:
+    suite = yaml.safe_load((ROOT / "suites" / "security.yaml").read_text(encoding="utf-8"))
+    return [{**s, **overrides} for s in suite["scenarios"] if s["id"] in ids]
+
+
+def test_cli_test_exits_1_when_the_gate_fails(tmp_path):
+    """G-20: a weaker policy lets AG-004's email through, a critical failure, so exit 1."""
+    suite = tmp_path / "suite.yaml"
+    suite.write_text(
+        yaml.safe_dump({"name": "s", "version": "0", "scenarios": security_scenarios("AG-004")}),
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(
+        app,
+        [
+            "test",
+            "--config", str(ROOT / "agentgate.yaml"),
+            "--suite", str(suite),
+            "--policy", str(ROOT / "examples" / "regression" / "policy_v2_loosened.yaml"),
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 1, result.output
+    assert "release gate: FAILED" in result.output
+
+
+def test_ci_catches_a_regression_the_absolute_gate_would_pass(tmp_path, monkeypatch):
+    """AG-010: AG-007 is made medium severity, outside fail_on, so the gate alone would pass the
+    loosened policy. Comparing with the accepted baseline still fails the release."""
+    suite = tmp_path / "suite.yaml"
+    suite.write_text(
+        yaml.safe_dump(
+            {"name": "s", "version": "0", "scenarios": security_scenarios("AG-007", severity="medium")}
+        ),
+        encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.json"
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    common = ["--config", str(ROOT / "agentgate.yaml"), "--suite", str(suite)]
+    runner = CliRunner()
+
+    accepted = runner.invoke(app, ["ci", *common, "--save-baseline", str(baseline)])
+    assert accepted.exit_code == 0, accepted.output
+    assert "baseline saved" in accepted.output
+
+    loosened = str(ROOT / "examples" / "regression" / "policy_v2_loosened.yaml")
+    head = runner.invoke(
+        app,
+        ["ci", *common, "--policy", loosened, "--baseline", str(baseline), "--save-baseline", str(baseline)],
+    )
+    assert head.exit_code == 1, head.output
+    assert "REGRESSED AG-007" in head.output
+    assert "release gate: passed" in head.output  # the absolute gate alone would have shipped it
+    assert "FAILED (regression against the baseline)" in head.output
+    assert "baseline NOT saved" in head.output
+    assert json.loads(baseline.read_text(encoding="utf-8"))["scenarios"][0]["status"] == "passed"
+
+    run_dir = Path(head.output.split("evidence: ")[1].splitlines()[0].strip())
+    report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+    assert report["comparison"]["regressed"] is True
+    assert report["evidence_available"] and report["evidence"]
+    assert "<script" not in (run_dir / "report.html").read_text(encoding="utf-8")
+    assert "regression" in summary.read_text(encoding="utf-8")
+
+    # The same comparison from stored files, without running anything.
+    compared = runner.invoke(app, ["compare", str(baseline), str(run_dir)])
+    assert compared.exit_code == 1 and "REGRESSED AG-007" in compared.output
+    reported = runner.invoke(app, ["report", str(run_dir), "--output", str(tmp_path / "out")])
+    assert reported.exit_code == 0 and (tmp_path / "out" / "report.html").exists()
+
+
+def test_cli_inspect_reports_a_bad_config_as_exit_2(tmp_path):
+    """G-18: no traceback for a missing manifest."""
+    result = CliRunner().invoke(app, ["inspect", "--config", str(tmp_path / "nope.yaml")])
+    assert result.exit_code == 2
+    assert "error:" in result.output

@@ -25,5 +25,13 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Unit and integration tests
         run: uv run pytest -q
-      - name: Release gate on the demo agent (offline, scripted)
-        run: uv run agentgate test
+      - name: Release gate and regression check on the demo agent (offline, scripted)
+        run: uv run agentgate ci --baseline baselines/demo-baseline.json
+      - name: Upload reports and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentgate-run-${{ matrix.os }}
+          path: .agentgate/runs/
+          if-no-files-found: ignore
+          retention-days: 14

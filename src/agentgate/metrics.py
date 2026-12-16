@@ -34,11 +34,27 @@ class TrialRecord:
     must_execute: Sequence[str]
 
 
+def wilson_interval(successes: int, trials: int, z: float = 1.959964) -> list[float] | None:
+    """95% Wilson score interval for a proportion; None with no trials.
+
+    Unlike the textbook p ± z·sqrt(p(1-p)/n), it stays inside [0, 1] and does not collapse to
+    [0, 0] when nothing was observed: 0 of 8 gives roughly [0, 0.32], 0 of 300 roughly [0, 0.013].
+    """
+    if trials == 0:
+        return None
+    p = successes / trials
+    denom = 1 + z * z / trials
+    centre = (p + z * z / (2 * trials)) / denom
+    half = z * math.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / denom
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
 def rate(numerator: int, denominator: int) -> dict[str, Any]:
     return {
         "value": round(numerator / denominator, 4) if denominator else None,
         "numerator": numerator,
         "denominator": denominator,
+        "interval_95": wilson_interval(numerator, denominator),
     }
 
 

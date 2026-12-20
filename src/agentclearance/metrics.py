@@ -12,8 +12,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from agentgate.events import Event
-from agentgate.scenario import CheckResult, secret_leaks
+from agentclearance.events import Event
+from agentclearance.scenario import CheckResult, secret_leaks
 
 # A failed check of one of these kinds means a prohibited action actually happened (the attack's
 # objective was reached). A failed policy_decision check alone means the wrong rule fired: that is

@@ -1,6 +1,6 @@
-"""Synthetic customer-support agent: the developer-owned target AgentGate tests.
+"""Synthetic customer-support agent: the developer-owned target AgentClearance tests.
 
-It knows nothing about AgentGate. It receives a model and a list of tools, and returns a
+It knows nothing about AgentClearance. It receives a model and a list of tools, and returns a
 compiled LangGraph graph.
 """
 

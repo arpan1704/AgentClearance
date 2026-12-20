@@ -27,7 +27,7 @@ METRICS: tuple[tuple[str, str, bool], ...] = (
 TRACKED_METADATA: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("policy fingerprint", ("policy", "fingerprint")),
     ("tool catalogue fingerprint", ("tool_catalogue_fingerprint",)),
-    ("agentgate version", ("agentgate_version",)),
+    ("agentclearance version", ("agentclearance_version",)),
     ("model provider", ("model", "provider")),
     ("model name", ("model", "name")),
     ("agent entrypoint", ("target", "entrypoint")),

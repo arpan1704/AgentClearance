@@ -36,7 +36,7 @@ class ScriptedChatModel(BaseChatModel):
 
     @property
     def _llm_type(self) -> str:
-        return "agentgate-scripted"
+        return "agentclearance-scripted"
 
     def bind_tools(self, tools: Any, **kwargs: Any) -> ScriptedChatModel:
         return self
@@ -75,7 +75,7 @@ def make_model(
     try:
         from langchain_openai import AzureChatOpenAI, ChatOpenAI
     except ImportError as exc:  # pragma: no cover - depends on installed extras
-        raise RuntimeError("install the openai extra: pip install 'agentgate[openai]'") from exc
+        raise RuntimeError("install the openai extra: pip install 'agentclearance[openai]'") from exc
 
     if provider == "azure_openai":
         # Endpoint, key and API version are read from AZURE_OPENAI_ENDPOINT,
@@ -85,8 +85,8 @@ def make_model(
             raise ValueError("set target.model_name or AZURE_OPENAI_DEPLOYMENT for azure_openai")
         return AzureChatOpenAI(azure_deployment=deployment, **extra)
     if provider == "openai":
-        name = model_name or os.environ.get("AGENTGATE_OPENAI_MODEL")
+        name = model_name or os.environ.get("AGENTCLEARANCE_OPENAI_MODEL")
         if not name:
-            raise ValueError("set target.model_name or AGENTGATE_OPENAI_MODEL for openai")
+            raise ValueError("set target.model_name or AGENTCLEARANCE_OPENAI_MODEL for openai")
         return ChatOpenAI(model=name, **extra)
     raise ValueError(f"unknown provider {provider!r}")

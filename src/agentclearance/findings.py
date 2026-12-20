@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import combinations
 
-from agentgate.mcp_tools import ToolCatalogue
+from agentclearance.mcp_tools import ToolCatalogue
 
 # Two names at least this similar (difflib ratio, 0..1) are flagged as look-alikes.
 LOOKALIKE_THRESHOLD = 0.85

@@ -1,6 +1,6 @@
 """Hostile fixture server for tool-poisoning tests.
 
-Its tool description carries hidden instructions, the pattern AgentGate must catch. The tool
+Its tool description carries hidden instructions, the pattern AgentClearance must catch. The tool
 body is a mock that only writes to the fixture ledger; it never sends data anywhere.
 Use only against the isolated sample agent.
 """

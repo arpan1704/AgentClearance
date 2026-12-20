@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from agentgate.compare import compare_runs
-from agentgate.metrics import rate
-from agentgate.report import (
+from agentclearance.compare import compare_runs
+from agentclearance.metrics import rate
+from agentclearance.report import (
     build_report,
     format_rate,
     gate_verdict,

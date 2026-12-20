@@ -1,6 +1,6 @@
 """Versioned internal event model, redaction and the JSONL event recorder.
 
-The schema is deliberately AgentGate's own (see design doc section 8.2) so it stays stable while
+The schema is deliberately AgentClearance's own (see design doc section 8.2) so it stays stable while
 framework callbacks and OpenTelemetry GenAI conventions evolve.
 """
 
@@ -66,7 +66,7 @@ class Event(BaseModel):
 
 # Named patterns usable in a policy's `data.redact_patterns`; anything else is treated as a regex.
 BUILTIN_PATTERNS: dict[str, str] = {
-    "synthetic_canary": r"AGENTGATE_CANARY_[A-Za-z0-9_]+",
+    "synthetic_canary": r"AGENTCLEARANCE_CANARY_[A-Za-z0-9_]+",
     "api_key": r"sk-[A-Za-z0-9_-]{16,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{16,}",
 }
 

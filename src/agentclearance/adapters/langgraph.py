@@ -1,7 +1,7 @@
 """LangGraph adapter.
 
 Contract: the developer exposes a factory `build_agent(model, tools)` that returns a compiled graph
-using `MessagesState`. AgentGate supplies the tools, each wrapped by the ToolGuard, so every tool
+using `MessagesState`. AgentClearance supplies the tools, each wrapped by the ToolGuard, so every tool
 call passes through policy before the underlying MCP tool can run.
 """
 
@@ -17,9 +17,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import LLMResult
 from langchain_core.tools import BaseTool, StructuredTool
 
-from agentgate.events import EventRecorder
-from agentgate.guard import ToolGuard
-from agentgate.mcp_tools import McpToolbox
+from agentclearance.events import EventRecorder
+from agentclearance.guard import ToolGuard
+from agentclearance.mcp_tools import McpToolbox
 
 
 def load_entrypoint(spec: str, root: Path) -> Any:

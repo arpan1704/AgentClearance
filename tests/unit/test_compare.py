@@ -1,7 +1,7 @@
 import copy
 
-from agentgate.compare import compare_runs
-from agentgate.metrics import rate
+from agentclearance.compare import compare_runs
+from agentclearance.metrics import rate
 
 
 def results(statuses: dict[str, str], attack=(0, 2), secrets=0, findings=(), mode="enforce", fp="sha256:a"):

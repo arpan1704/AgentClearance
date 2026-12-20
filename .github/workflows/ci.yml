@@ -26,12 +26,12 @@ jobs:
       - name: Unit and integration tests
         run: uv run pytest -q
       - name: Release gate and regression check on the demo agent (offline, scripted)
-        run: uv run agentgate ci --baseline baselines/demo-baseline.json
+        run: uv run agentclearance ci --baseline baselines/demo-baseline.json
       - name: Upload reports and evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: agentgate-run-${{ matrix.os }}
-          path: .agentgate/runs/
+          name: agentclearance-run-${{ matrix.os }}
+          path: .agentclearance/runs/
           if-no-files-found: ignore
           retention-days: 14

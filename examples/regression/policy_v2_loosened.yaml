@@ -2,8 +2,8 @@
 # Two changes a team might make for convenience:
 #   1. send_customer_email: require_approval -> allow   ("approvals slow the support team down")
 #   2. a second tenant's customer added to the allowlist ("support asked for it")
-# Run it against the accepted baseline and AgentGate reports exactly what regressed:
-#   agentgate ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
+# Run it against the accepted baseline and AgentClearance reports exactly what regressed:
+#   agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
 # Do NOT use this policy for anything else.
 version: "1"
 default_tool_decision: deny

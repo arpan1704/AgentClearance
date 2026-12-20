@@ -35,3 +35,30 @@ jobs:
           path: .agentclearance/runs/
           if-no-files-found: ignore
           retention-days: 14
+
+  # What a new user does: install the built package in a clean environment, outside this
+  # repository, create the demo with `init` and run it. Catches anything missing from the wheel.
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel
+        run: python -m pip install uv && uv build
+      - name: Install it in a clean environment and run the demo from it
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ -d "$RUNNER_TEMP/venv/Scripts" ]; then BIN="$RUNNER_TEMP/venv/Scripts"; else BIN="$RUNNER_TEMP/venv/bin"; fi
+          "$BIN/python" -m pip install --quiet dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$BIN/agentclearance" init demo
+          cd demo
+          "$BIN/agentclearance" inspect
+          "$BIN/agentclearance" ci --baseline baselines/demo-baseline.json

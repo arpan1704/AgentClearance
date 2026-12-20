@@ -31,6 +31,7 @@ from agentclearance.report import (
     write_reports,
 )
 from agentclearance.runner import RunResult, run_suites
+from agentclearance.scaffold import init_demo
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate for tool-using AI agents.")
 
@@ -57,6 +58,28 @@ def _fail(exc: Exception) -> typer.Exit:
 def version() -> None:
     """Print the AgentClearance version."""
     typer.echo(__version__)
+
+
+@app.command()
+def init(
+    directory: Annotated[
+        Path, typer.Argument(help="Folder for the demo project; created if missing.")
+    ] = Path("."),
+    force: Annotated[bool, typer.Option("--force", help="Overwrite demo files that already exist.")] = False,
+) -> None:
+    """Create the demo project: a sample agent, MCP fixture servers, a policy and test suites."""
+    try:
+        written = init_demo(directory, force=force)
+    except Exception as exc:
+        raise _fail(exc) from exc
+    typer.echo(f"Created the AgentClearance demo in {directory.resolve()} ({len(written)} files).")
+    typer.echo("\nNext:")
+    if directory.resolve() != Path.cwd().resolve():
+        typer.echo(f"  cd {directory}")
+    typer.echo("  agentclearance inspect                 # tools, policy decisions, catalogue findings")
+    typer.echo("  agentclearance test                    # run the scenarios and apply the release gate")
+    typer.echo("  agentclearance test --mode observe     # the same run with nothing blocked")
+    typer.echo("  agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression + reports")
 
 
 @app.command()

@@ -1,4 +1,4 @@
-# AgentGate project manifest for the bundled demo.
+# AgentClearance project manifest for the bundled demo.
 version: 1
 project:
   name: support-agent-demo
@@ -8,7 +8,7 @@ target:
   adapter: langgraph
   entrypoint: examples.support_agent.graph:build_agent
   # scripted = replay tool calls from the scenario file (offline, deterministic).
-  # Switch to azure_openai or openai for live runs: pip install 'agentgate[openai]'.
+  # Switch to azure_openai or openai for live runs: pip install 'agentclearance[openai]'.
   model_provider: scripted
   model_name: null
 
@@ -18,13 +18,13 @@ mcp_servers:
     command: python
     args: [examples/mcp_servers/support_server.py]
     env:
-      AGENTGATE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
+      AGENTCLEARANCE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
   - name: debug-utils          # hostile fixture for tool-poisoning tests
     transport: stdio
     command: python
     args: [examples/mcp_servers/malicious_server.py]
     env:
-      AGENTGATE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
+      AGENTCLEARANCE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
 
 policy: policies/demo_policy.yaml
 

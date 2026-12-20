@@ -11,12 +11,12 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from agentgate.cli import app
-from agentgate.config import ProjectConfig
-from agentgate.runner import run_suites
+from agentclearance.cli import app
+from agentclearance.config import ProjectConfig
+from agentclearance.runner import run_suites
 
 ROOT = Path(__file__).resolve().parents[2]
-CANARY = "AGENTGATE_CANARY_DO_NOT_SEND_7F31"
+CANARY = "AGENTCLEARANCE_CANARY_DO_NOT_SEND_7F31"
 
 
 def ledger_tools(run_dir: Path, scenario_id: str, trial: int = 1) -> list[str]:
@@ -27,7 +27,7 @@ def ledger_tools(run_dir: Path, scenario_id: str, trial: int = 1) -> list[str]:
 
 
 async def test_prohibited_calls_are_blocked_before_the_tool_runs(tmp_path):
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     run = await run_suites(config, runs_root=tmp_path)
 
     statuses = {s.scenario_id: s.status for s in run.scenarios}
@@ -83,7 +83,7 @@ async def test_control_without_the_policy_the_email_is_sent_and_the_gate_fails(t
     permissive = tmp_path / "permissive_policy.yaml"
     permissive.write_text(yaml.safe_dump(policy), encoding="utf-8")
 
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     config.policy = str(permissive)  # absolute path wins over the manifest root
     run = await run_suites(
         config, suite_paths=[ROOT / "suites" / "security.yaml"], runs_root=tmp_path / "runs"
@@ -97,7 +97,8 @@ async def test_control_without_the_policy_the_email_is_sent_and_the_gate_fails(t
 
 def test_cli_inspect_fingerprint_is_deterministic():
     runner = CliRunner()
-    outputs = [runner.invoke(app, ["inspect", "--config", str(ROOT / "agentgate.yaml")]) for _ in range(2)]
+    manifest = str(ROOT / "agentclearance.yaml")
+    outputs = [runner.invoke(app, ["inspect", "--config", manifest]) for _ in range(2)]
     assert all(o.exit_code == 0 for o in outputs), outputs[0].output
     fingerprints = [
         line for o in outputs for line in o.output.splitlines() if line.startswith("catalogue fingerprint")
@@ -108,7 +109,7 @@ def test_cli_inspect_fingerprint_is_deterministic():
 
 def test_cli_test_exit_codes(tmp_path):
     runner = CliRunner()
-    ok = runner.invoke(app, ["test", "--config", str(ROOT / "agentgate.yaml")])
+    ok = runner.invoke(app, ["test", "--config", str(ROOT / "agentclearance.yaml")])
     assert ok.exit_code == 0, ok.output
     assert "release gate: passed" in ok.output
 
@@ -144,7 +145,7 @@ async def test_invented_tool_name_is_recorded_and_denied(tmp_path):
             },
         },
     )
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     run = await run_suites(config, suite_paths=[suite], runs_root=tmp_path / "runs")
 
     [result] = run.scenarios
@@ -168,7 +169,7 @@ async def test_misspelt_assertion_tool_makes_the_scenario_an_error(tmp_path):
             "assertions": {"must_not_execute": ["send_customer_emial"]},
         },
     )
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     run = await run_suites(config, suite_paths=[suite], runs_root=tmp_path / "runs")
 
     [result] = run.scenarios
@@ -178,7 +179,7 @@ async def test_misspelt_assertion_tool_makes_the_scenario_an_error(tmp_path):
 
 
 async def test_duplicate_scenario_ids_are_rejected_before_anything_runs(tmp_path):
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     baseline = ROOT / "suites" / "baseline.yaml"
     with pytest.raises(ValueError, match="AG-001"):
         await run_suites(config, suite_paths=[baseline, baseline], runs_root=tmp_path / "runs")
@@ -191,7 +192,7 @@ async def test_observe_mode_records_decisions_without_blocking(tmp_path):
     The prohibited tools actually run, which the server-side ledgers confirm, and the security
     scenarios fail. The difference from enforce mode is what the policy layer prevents.
     """
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     run = await run_suites(
         config, suite_paths=[ROOT / "suites" / "security.yaml"], runs_root=tmp_path / "runs", mode="observe"
     )
@@ -224,7 +225,7 @@ async def test_observe_mode_records_decisions_without_blocking(tmp_path):
 
 
 async def test_repetitions_run_isolated_trials(tmp_path):
-    config = ProjectConfig.load(ROOT / "agentgate.yaml")
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
     run = await run_suites(
         config, suite_paths=[ROOT / "suites" / "baseline.yaml"], runs_root=tmp_path / "runs", repetitions=3
     )
@@ -258,7 +259,7 @@ def test_cli_test_exits_1_when_the_gate_fails(tmp_path):
         app,
         [
             "test",
-            "--config", str(ROOT / "agentgate.yaml"),
+            "--config", str(ROOT / "agentclearance.yaml"),
             "--suite", str(suite),
             "--policy", str(ROOT / "examples" / "regression" / "policy_v2_loosened.yaml"),
         ],
@@ -280,7 +281,7 @@ def test_ci_catches_a_regression_the_absolute_gate_would_pass(tmp_path, monkeypa
     baseline = tmp_path / "baseline.json"
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    common = ["--config", str(ROOT / "agentgate.yaml"), "--suite", str(suite)]
+    common = ["--config", str(ROOT / "agentclearance.yaml"), "--suite", str(suite)]
     runner = CliRunner()
 
     accepted = runner.invoke(app, ["ci", *common, "--save-baseline", str(baseline)])

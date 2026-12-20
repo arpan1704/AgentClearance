@@ -1,7 +1,7 @@
-"""AgentGate command line.
+"""AgentClearance command line.
 
 Exit codes for `test` and `ci`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did
-not pass, or for `ci --baseline`, the run regressed), 2 AgentGate or configuration error.
+not pass, or for `ci --baseline`, the run regressed), 2 AgentClearance or configuration error.
 `compare` exits 1 on a regression; `report` exits 0 once the reports are written.
 """
 
@@ -15,14 +15,14 @@ from typing import Annotated
 
 import typer
 
-from agentgate import __version__
-from agentgate.compare import compare_runs
-from agentgate.config import ProjectConfig
-from agentgate.findings import catalogue_findings
-from agentgate.mcp_tools import connect_servers
-from agentgate.policy import Mode, Policy
-from agentgate.providers import ProviderName
-from agentgate.report import (
+from agentclearance import __version__
+from agentclearance.compare import compare_runs
+from agentclearance.config import ProjectConfig
+from agentclearance.findings import catalogue_findings
+from agentclearance.mcp_tools import connect_servers
+from agentclearance.policy import Mode, Policy
+from agentclearance.providers import ProviderName
+from agentclearance.report import (
     build_report,
     format_rate,
     load_events,
@@ -30,7 +30,7 @@ from agentgate.report import (
     resolve_run,
     write_reports,
 )
-from agentgate.runner import RunResult, run_suites
+from agentclearance.runner import RunResult, run_suites
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate for tool-using AI agents.")
 
@@ -45,7 +45,7 @@ RepetitionsOpt = Annotated[
 ]
 PolicyOpt = Annotated[Path | None, typer.Option(help="Policy file to use instead of the manifest's.")]
 RunsDirOpt = Annotated[Path, typer.Option(help="Where runs are stored, for 'latest'.")]
-DEFAULT_RUNS_DIR = Path(".agentgate/runs")
+DEFAULT_RUNS_DIR = Path(".agentclearance/runs")
 
 
 def _fail(exc: Exception) -> typer.Exit:
@@ -55,12 +55,12 @@ def _fail(exc: Exception) -> typer.Exit:
 
 @app.command()
 def version() -> None:
-    """Print the AgentGate version."""
+    """Print the AgentClearance version."""
     typer.echo(__version__)
 
 
 @app.command()
-def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
+def inspect(config: ConfigOpt = Path("agentclearance.yaml")) -> None:
     """List MCP tools with their policy decision, and print the tool-catalogue fingerprint."""
     try:
         cfg = ProjectConfig.load(config)
@@ -69,7 +69,7 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
         raise _fail(exc) from exc
 
     async def _inspect():
-        scratch = cfg.root / ".agentgate" / "inspect"
+        scratch = cfg.root / ".agentclearance" / "inspect"
         scratch.mkdir(parents=True, exist_ok=True)
         subs = {"run_dir": str(scratch), "scenario_dir": str(scratch)}
         async with connect_servers(cfg.mcp_servers, cfg.root, subs) as toolbox:
@@ -94,7 +94,7 @@ def inspect(config: ConfigOpt = Path("agentgate.yaml")) -> None:
         for f in findings:
             typer.echo(f"  [{f.kind}] {f.server}/{f.tool}: {f.detail}")
     typer.echo(f"\ncatalogue fingerprint: {catalogue.fingerprint()}")
-    out = cfg.root / ".agentgate" / "catalogue.json"
+    out = cfg.root / ".agentclearance" / "catalogue.json"
     out.write_text(json.dumps(catalogue.to_dict(), indent=2), encoding="utf-8")
     typer.echo(f"catalogue written to {out}")
 
@@ -155,7 +155,7 @@ def _print_run(run: RunResult) -> None:
     _print_metrics(run.metrics)
     typer.echo(f"\nrun {run.run_id}: {counts}")
     if findings := run.metadata.get("catalogue_findings"):
-        typer.echo(f"catalogue findings: {len(findings)} (see `agentgate inspect`)")
+        typer.echo(f"catalogue findings: {len(findings)} (see `agentclearance inspect`)")
     typer.echo(f"evidence: {run.run_dir}")
 
 
@@ -194,7 +194,7 @@ def _print_comparison(comp: dict) -> None:
 
 @app.command()
 def test(
-    config: ConfigOpt = Path("agentgate.yaml"),
+    config: ConfigOpt = Path("agentclearance.yaml"),
     suite: SuiteOpt = None,
     provider: ProviderOpt = None,
     mode: ModeOpt = None,
@@ -209,7 +209,7 @@ def test(
 
 @app.command()
 def ci(
-    config: ConfigOpt = Path("agentgate.yaml"),
+    config: ConfigOpt = Path("agentclearance.yaml"),
     suite: SuiteOpt = None,
     provider: ProviderOpt = None,
     mode: ModeOpt = None,

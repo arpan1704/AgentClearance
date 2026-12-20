@@ -1,7 +1,7 @@
 """Connect to configured local MCP servers, build a tool catalogue and execute tool calls.
 
 Tool names, descriptions and schemas are treated as untrusted data: they are recorded and
-fingerprinted, never merged into trusted instructions by AgentGate.
+fingerprinted, never merged into trusted instructions by AgentClearance.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any, Literal
 from mcp import Client, StdioServerParameters
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentgate.guard import ToolExecution
+from agentclearance.guard import ToolExecution
 
 
 class ServerConfig(BaseModel):
@@ -88,7 +88,7 @@ async def connect_servers(
         entries: list[CatalogueEntry] = []
         seen: dict[str, str] = {}
         for server in servers:
-            # "python" means the interpreter running AgentGate, so fixture servers share its environment.
+            # "python" means the interpreter running AgentClearance, so fixture servers share its environment.
             command = sys.executable if server.command in {"python", "python3"} else server.command
             params = StdioServerParameters(
                 command=command,

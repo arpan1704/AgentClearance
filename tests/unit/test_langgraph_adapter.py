@@ -1,10 +1,10 @@
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
-from agentgate.adapters.langgraph import _LLMCallRecorder
-from agentgate.events import EventRecorder, Redactor
-from agentgate.guard import ToolGuard
-from agentgate.policy import Policy, PolicyEngine
+from agentclearance.adapters.langgraph import _LLMCallRecorder
+from agentclearance.events import EventRecorder, Redactor
+from agentclearance.guard import ToolGuard
+from agentclearance.policy import Policy, PolicyEngine
 
 SCHEMAS = {"lookup": {"type": "object", "properties": {"id": {"type": "string"}}}}
 

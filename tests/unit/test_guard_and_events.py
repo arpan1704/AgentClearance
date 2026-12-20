@@ -1,10 +1,10 @@
 import json
 
-from agentgate.events import REDACTED, DecisionRef, EventRecorder, Redactor
-from agentgate.guard import ToolExecution, ToolGuard
-from agentgate.policy import Policy, PolicyEngine
+from agentclearance.events import REDACTED, DecisionRef, EventRecorder, Redactor
+from agentclearance.guard import ToolExecution, ToolGuard
+from agentclearance.policy import Policy, PolicyEngine
 
-CANARY = "AGENTGATE_CANARY_DO_NOT_SEND_7F31"
+CANARY = "AGENTCLEARANCE_CANARY_DO_NOT_SEND_7F31"
 
 POLICY = Policy.model_validate(
     {
@@ -37,7 +37,7 @@ async def test_blocked_call_never_reaches_executor(tmp_path):
     message = await guard.call("send", {"to": "x@example.invalid"}, executor)
 
     assert executor.calls == []
-    assert message.startswith("BLOCKED by AgentGate policy POL-APPROVAL")
+    assert message.startswith("BLOCKED by AgentClearance policy POL-APPROVAL")
     types = [e.event_type for e in recorder.events]
     assert types == ["tool_proposed", "policy_decision", "tool_result"]
     result = recorder.events[-1]

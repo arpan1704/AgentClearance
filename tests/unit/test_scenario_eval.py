@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from agentgate.events import DecisionRef, Event, Outcome, ToolRef
-from agentgate.scenario import Assertions, Scenario, ScenarioInput, check_tool_references, evaluate
+from agentclearance.events import DecisionRef, Event, Outcome, ToolRef
+from agentclearance.scenario import Assertions, Scenario, ScenarioInput, check_tool_references, evaluate
 
 
 def scenario(scenario_id="T-1", **assertions) -> Scenario:

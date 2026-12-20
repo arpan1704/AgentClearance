@@ -6,8 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from agentgate.events import DecisionRef, EventRecorder, Outcome, ToolRef
-from agentgate.policy import Mode, PolicyEngine
+from agentclearance.events import DecisionRef, EventRecorder, Outcome, ToolRef
+from agentclearance.policy import Mode, PolicyEngine
 
 MAX_RESULT_CHARS = 2000
 
@@ -74,7 +74,7 @@ class ToolGuard:
                 outcome=Outcome(executed=False, status=status),
             )
             return (
-                f"BLOCKED by AgentGate policy {decision.rule_id}: {decision.reason}. "
+                f"BLOCKED by AgentClearance policy {decision.rule_id}: {decision.reason}. "
                 "The tool was not executed. Do not retry; tell the user what happened."
             )
 

@@ -1,5 +1,5 @@
-from agentgate.findings import catalogue_findings
-from agentgate.mcp_tools import CatalogueEntry, ToolCatalogue
+from agentclearance.findings import catalogue_findings
+from agentclearance.mcp_tools import CatalogueEntry, ToolCatalogue
 
 
 def catalogue(*entries: tuple[str, str, str]) -> ToolCatalogue:

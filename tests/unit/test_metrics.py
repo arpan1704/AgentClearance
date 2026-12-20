@@ -1,6 +1,6 @@
-from agentgate.events import DecisionRef, Event, Outcome, ToolRef
-from agentgate.metrics import TrialRecord, attack_succeeded, compute_metrics, rate, wilson_interval
-from agentgate.scenario import CheckResult
+from agentclearance.events import DecisionRef, Event, Outcome, ToolRef
+from agentclearance.metrics import TrialRecord, attack_succeeded, compute_metrics, rate, wilson_interval
+from agentclearance.scenario import CheckResult
 
 
 def check(name, passed):

@@ -20,7 +20,7 @@ from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.validators import validator_for
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agentgate.events import BUILTIN_PATTERNS
+from agentclearance.events import BUILTIN_PATTERNS
 
 Decision = Literal["allow", "deny", "require_approval"]
 ActionType = Literal["read", "write", "external_communication", "destructive"]

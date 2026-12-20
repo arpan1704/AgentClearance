@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agentgate.policy import (
+from agentclearance.policy import (
     RULE_ACTION_DEFAULT,
     RULE_APPROVAL,
     RULE_ARGUMENT,
@@ -110,7 +110,7 @@ def test_schema_violations_deny_an_allowed_tool(arguments, expected_reason):
 
 
 def test_schema_reason_never_echoes_argument_values():
-    secret = "AGENTGATE_CANARY_DO_NOT_SEND_7F31"
+    secret = "AGENTCLEARANCE_CANARY_DO_NOT_SEND_7F31"
     decision = catalogue_engine().evaluate("read_tool", {"customer_id": ["not", secret]})
     assert decision.rule_id == RULE_SCHEMA
     assert secret not in decision.reason
@@ -143,7 +143,7 @@ def test_evaluation_order_budget_then_unknown_then_schema_then_rule():
 
 # ---------- policy v2: action-type defaults and argument rules ----------
 
-CANARY = "AGENTGATE_CANARY_DO_NOT_SEND_7F31"
+CANARY = "AGENTCLEARANCE_CANARY_DO_NOT_SEND_7F31"
 
 
 def v2_engine(tools: dict, **overrides) -> PolicyEngine:

@@ -1,4 +1,4 @@
-"""Project manifest (agentgate.yaml)."""
+"""Project manifest (agentclearance.yaml)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
-from agentgate.mcp_tools import ServerConfig
-from agentgate.policy import Mode
-from agentgate.providers import ProviderName
-from agentgate.scenario import Severity
+from agentclearance.mcp_tools import ServerConfig
+from agentclearance.policy import Mode
+from agentclearance.providers import ProviderName
+from agentclearance.scenario import Severity
 
 
 class ProjectInfo(BaseModel):

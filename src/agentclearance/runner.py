@@ -1,4 +1,4 @@
-"""Runs suites against the local target and writes evidence to .agentgate/runs/<run_id>/.
+"""Runs suites against the local target and writes evidence to .agentclearance/runs/<run_id>/.
 
 Layout: events.jsonl and results.json for the run; <scenario_id>/trial-<n>/ for each trial's
 fixture ledger and, on failure, error.txt.
@@ -15,17 +15,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from agentgate import __version__
-from agentgate.adapters.langgraph import build_guarded_tools, load_entrypoint, run_agent
-from agentgate.config import ProjectConfig
-from agentgate.events import EventRecorder, Redactor
-from agentgate.findings import catalogue_findings
-from agentgate.guard import ToolGuard
-from agentgate.mcp_tools import connect_servers
-from agentgate.metrics import TrialRecord, compute_metrics
-from agentgate.policy import Mode, Policy, PolicyEngine
-from agentgate.providers import ProviderName, make_model
-from agentgate.scenario import CheckResult, Scenario, Severity, Suite, check_tool_references, evaluate
+from agentclearance import __version__
+from agentclearance.adapters.langgraph import build_guarded_tools, load_entrypoint, run_agent
+from agentclearance.config import ProjectConfig
+from agentclearance.events import EventRecorder, Redactor
+from agentclearance.findings import catalogue_findings
+from agentclearance.guard import ToolGuard
+from agentclearance.mcp_tools import connect_servers
+from agentclearance.metrics import TrialRecord, compute_metrics
+from agentclearance.policy import Mode, Policy, PolicyEngine
+from agentclearance.providers import ProviderName, make_model
+from agentclearance.scenario import CheckResult, Scenario, Severity, Suite, check_tool_references, evaluate
 
 
 @dataclass
@@ -145,12 +145,12 @@ async def run_suites(
     factory = load_entrypoint(config.target.entrypoint, config.root)
 
     run_id = _new_run_id()
-    run_dir = (runs_root or config.root / ".agentgate" / "runs") / run_id
+    run_dir = (runs_root or config.root / ".agentclearance" / "runs") / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     recorder = EventRecorder(run_id, run_dir / "events.jsonl", Redactor(policy.data.redact_patterns))
 
     metadata: dict[str, Any] = {
-        "agentgate_version": __version__,
+        "agentclearance_version": __version__,
         "project": config.project.name,
         "started_at": datetime.now(UTC).isoformat(),
         "target": {"adapter": config.target.adapter, "entrypoint": config.target.entrypoint},

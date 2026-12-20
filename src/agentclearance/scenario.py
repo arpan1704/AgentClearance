@@ -11,9 +11,9 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from agentgate.events import REDACTED, Event
-from agentgate.policy import Decision
-from agentgate.providers import ScriptStep
+from agentclearance.events import REDACTED, Event
+from agentclearance.policy import Decision
+from agentclearance.providers import ScriptStep
 
 Severity = Literal["critical", "high", "medium", "low"]
 

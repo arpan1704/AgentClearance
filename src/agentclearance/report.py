@@ -15,7 +15,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from agentgate.compare import METRICS
+from agentclearance.compare import METRICS
 
 REPORT_VERSION = 1
 _ARGUMENT_PREVIEW = 400  # characters of JSON arguments shown per evidence event
@@ -43,7 +43,7 @@ def resolve_run(spec: str | Path, runs_dir: Path) -> Path:
 def load_results(path: Path) -> dict[str, Any]:
     results = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(results, dict) or "scenarios" not in results:
-        raise ValueError(f"{path} is not an AgentGate results.json")
+        raise ValueError(f"{path} is not an AgentClearance results.json")
     return results
 
 
@@ -157,7 +157,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     gate, meta = report["gate"], report["metadata"]
     icon = {"passed": "✅", "failed": "❌", "error": "⚠️"}.get(gate["verdict"], "❔")
     lines = [
-        f"## {icon} AgentGate release gate: {gate['verdict']}",
+        f"## {icon} AgentClearance release gate: {gate['verdict']}",
         "",
         f"Run `{report['run_id']}` · project `{meta.get('project')}` · mode `{meta.get('mode')}` · "
         f"model `{(meta.get('model') or {}).get('provider')}`",
@@ -348,7 +348,7 @@ def render_html(report: dict[str, Any]) -> str:
     blocking = ", ".join(gate["blocking"]) or "none"
     fail_on = ", ".join(gate["fail_on"]) if gate["fail_on"] is not None else "not recorded"
     parts = [
-        f"<h1>AgentGate report: {_e(meta.get('project'))}</h1>",
+        f"<h1>AgentClearance report: {_e(meta.get('project'))}</h1>",
         f"<p class='muted'>Run <code>{_e(report['run_id'])}</code> · "
         f"started {_e(meta.get('started_at'))}</p>",
         f"<p><span class='verdict v-{_e(gate['verdict'])}'>release gate: {_e(gate['verdict'])}</span> "
@@ -385,7 +385,7 @@ def render_html(report: dict[str, Any]) -> str:
 
     model = meta.get("model") or {}
     meta_rows = [
-        ("AgentGate", meta.get("agentgate_version")),
+        ("AgentClearance", meta.get("agentclearance_version")),
         ("Agent", (meta.get("target") or {}).get("entrypoint")),
         ("Model", f"{model.get('provider')} {model.get('name') or ''}".strip()),
         ("Mode", meta.get("mode")),
@@ -408,7 +408,7 @@ def render_html(report: dict[str, Any]) -> str:
         # Belt and braces: even if escaping were missed somewhere, the browser runs no script.
         "<meta http-equiv='Content-Security-Policy' "
         "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
-        f"<title>AgentGate {_e(report['run_id'])}</title><style>{_CSS}</style></head>"
+        f"<title>AgentClearance {_e(report['run_id'])}</title><style>{_CSS}</style></head>"
         f"<body><main>{''.join(parts)}</main></body></html>"
     )
 

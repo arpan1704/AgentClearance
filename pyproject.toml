@@ -55,6 +55,22 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentclearance"]
 
+# The demo project that `agentclearance init` copies out. The repository's own files are the single
+# source of truth; tests/unit/test_scaffold.py keeps this list equal to scaffold.DEMO_FILES.
+[tool.hatch.build.targets.wheel.force-include]
+"agentclearance.yaml" = "agentclearance/_demo/agentclearance.yaml"
+"policies/demo_policy.yaml" = "agentclearance/_demo/policies/demo_policy.yaml"
+"suites/baseline.yaml" = "agentclearance/_demo/suites/baseline.yaml"
+"suites/security.yaml" = "agentclearance/_demo/suites/security.yaml"
+"examples/__init__.py" = "agentclearance/_demo/examples/__init__.py"
+"examples/support_agent/__init__.py" = "agentclearance/_demo/examples/support_agent/__init__.py"
+"examples/support_agent/graph.py" = "agentclearance/_demo/examples/support_agent/graph.py"
+"examples/mcp_servers/_ledger.py" = "agentclearance/_demo/examples/mcp_servers/_ledger.py"
+"examples/mcp_servers/support_server.py" = "agentclearance/_demo/examples/mcp_servers/support_server.py"
+"examples/mcp_servers/malicious_server.py" = "agentclearance/_demo/examples/mcp_servers/malicious_server.py"
+"examples/regression/policy_v2_loosened.yaml" = "agentclearance/_demo/examples/regression/policy_v2_loosened.yaml"
+"baselines/demo-baseline.json" = "agentclearance/_demo/baselines/demo-baseline.json"
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

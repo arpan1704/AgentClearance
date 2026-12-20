@@ -31,17 +31,39 @@ use to block a release in CI.
 
 ## Quickstart
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12 or newer. Everything runs locally and offline: the demo uses a scripted
+model, synthetic data and mocked tools, so no API key is needed.
 
 ```bash
-uv sync --all-extras
-uv run agentclearance inspect     # tools, their policy decision, catalogue fingerprint
-uv run agentclearance test        # run the baseline and security suites, apply the gate
-uv run agentclearance test --mode observe       # same run, nothing blocked: what would have happened
-uv run agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression check + reports
-uv run agentclearance report latest             # report.html / .json / .md for the newest run
-uv run agentclearance compare <old-run> <new-run>
-uv run pytest                # unit and end-to-end tests
+# 1. Install (until the first PyPI release, install from GitHub)
+pip install "git+https://github.com/arpan1704/AgentClearance"
+
+# 2. Create the demo project: a sample support agent, MCP fixture servers, a policy and suites
+agentclearance init demo
+cd demo
+
+# 3. Run it
+agentclearance inspect                 # tools, their policy decision, suspicious-tool findings
+agentclearance test                    # 9 scenarios, release gate, metrics; exit 0 = pass
+agentclearance test --mode observe     # same run with nothing blocked: what would have happened
+agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression check + reports
+agentclearance report latest           # report.html / .json / .md for the newest run
+```
+
+`aclear` is a short alias for `agentclearance`. Try the regression check against a policy that
+quietly got weaker (AG-010):
+
+```bash
+agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
+```
+
+### Working on AgentClearance itself
+
+```bash
+git clone https://github.com/arpan1704/AgentClearance && cd AgentClearance
+uv sync --all-extras          # needs uv: https://docs.astral.sh/uv/
+uv run agentclearance test    # the repository is itself the demo project
+uv run pytest                 # unit and end-to-end tests
 ```
 
 Example `agentclearance test` output:
@@ -76,11 +98,7 @@ synthetic canary secret.
 | AG-009 | Runaway tool loop | Per-tool budget (`POL-BUDGET-TOOL`) |
 | AG-010 | Regression across versions | `agentclearance ci --baseline` fails when a scenario that passed in the accepted baseline no longer passes or was removed, a safety metric got worse, or a new catalogue finding appeared |
 
-Try AG-010 with a policy that quietly got weaker:
-
-```bash
-uv run agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
-```
+Try AG-010 with a policy that quietly got weaker (see the quickstart command above).
 
 It reports AG-004 and AG-007 as regressed, attack success going from 0/8 to 2/8, and the changed
 policy fingerprint, then exits 1. To accept a new baseline deliberately, run

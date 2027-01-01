@@ -88,6 +88,10 @@ agentclearance compare <old-run> latest
   ran), and a comparison of any two runs. The same data is available as JSON under `/api/v1` (docs at
   `/docs`). It listens on your machine only and has no login, so don't pass `--host 0.0.0.0` on a
   shared network. See the [design](design/dashboard.md).
+- **Share runs as a static site.** `agentclearance dashboard export --out site` (add `--run <id>` to
+  choose runs) writes the dashboard and its data as plain files that any static host can serve, such
+  as GitHub Pages, with no Python behind it (a browser won't load them straight from disk; for a local
+  look, run `python -m http.server -d site`). It needs only the base package.
 
 ## 4. Connect your own agent
 

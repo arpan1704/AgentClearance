@@ -1,0 +1,71 @@
+name: pages
+
+# The public demo: the dashboard on fresh runs of the scripted demo agent, exported as static files
+# (`agentclearance dashboard export`) and published on GitHub Pages. Offline and free: the demo
+# agent is scripted, needs no API key, and nothing here reads a secret.
+#
+# One-time setup: Settings → Pages → Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push replaces a queued one, never a running one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web UI
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Install
+        run: python -m pip install uv && uv sync --locked
+      # Three runs that tell the story: the policy blocks the attacks (enforce), the same agent
+      # without enforcement (observe), and a loosened policy that the comparison flags as a regression.
+      # Exit 1 is "gate failed", expected for the last two; only 2 (an error) stops the workflow.
+      - name: Run the demo agent three ways
+        shell: bash
+        run: |
+          gate() { uv run agentclearance test "$@" || [ $? -eq 1 ]; }
+          gate
+          gate --mode observe
+          gate --policy examples/regression/policy_v2_loosened.yaml
+      - name: Export the dashboard as a static site
+        shell: bash
+        run: >-
+          uv run agentclearance dashboard export --out site
+          --link "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          --built-from "commit ${GITHUB_SHA::7}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write     # publish the site
+      id-token: write  # prove to Pages that this workflow is the one publishing
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

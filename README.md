@@ -56,6 +56,7 @@ agentclearance test --mode observe     # same run with nothing blocked: what wou
 agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression check + reports
 agentclearance report latest           # report.html / .json / .md for the newest run
 agentclearance dashboard               # browse runs, timelines and comparisons (needs the [dashboard] extra)
+agentclearance dashboard export --out site   # the same, as a static site you can host anywhere
 ```
 
 To test your own agent, start from the minimal starter instead: `agentclearance init my-project

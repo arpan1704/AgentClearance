@@ -117,23 +117,30 @@ All responses are JSON. The paths are versioned, so a later v2 can coexist.
 
 ### 3.1 Static export (the public demo)
 
-`agentclearance dashboard export --out site/ <run>...` writes the same responses as files:
+`agentclearance dashboard export --out site/ [--run <id>]...` (all runs by default, at most 30)
+writes the same responses as files:
 
 ```text
 site/index.html, site/assets/...          # the SPA
-site/api/v1/runs.json                     # the list
+site/api/v1/runs.json                     # the list, one page
 site/api/v1/runs/<id>.json                # each report
-site/api/v1/runs/<id>/events/<scenario>-<trial>.json
-site/api/v1/compare/<base>..<head>.json   # only the pairs that are exported
-site/config.json                          # {"source": "static"}
+site/api/v1/runs/<id>/events/<scenario>/<trial>.json
+site/api/v1/compare/<older>..<newer>.json # every pair of exported runs, older run as the baseline
+site/config.json                          # {"source": "static", "generated_at", "link", ...}
+site/.nojekyll                            # GitHub Pages serves the files as they are
 ```
 
 The SPA reads `config.json` at startup and picks a `StaticSource` or an `ApiSource`; both implement the
 same TypeScript interface. A contract test checks that exported files equal the API responses for
-the same runs.
+the same runs. The export computes every file before writing any, refuses an id that isn't a plain
+name (a `results.json` is just a file), and only writes into a new or empty folder. It needs no web
+dependencies. GitHub Pages can't send headers, so the build puts the same Content-Security-Policy in
+a `<meta>` tag.
 
-A GitHub Actions workflow runs the demo (scripted, so it's deterministic), exports it, and deploys it to
-GitHub Pages on each release. Later it will also export the benchmark runs. GitHub Pages needs no new account and has nothing to expire.
+The `pages` workflow runs the demo three ways on each push to `main` (enforce, observe, and the
+loosened policy, so the comparison shows a regression), exports them and deploys them to GitHub
+Pages. It's scripted, so it's offline and free, and it reads no secrets. Later it will also export
+the benchmark runs. GitHub Pages needs no new account and has nothing to expire.
 
 ## 4. Upload
 

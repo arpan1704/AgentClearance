@@ -121,6 +121,14 @@ jobs:
           assert runs and runs[0]["gate_verdict"] == "passed", runs
           print("dashboard OK:", len(runs), "run(s)")
           PY
+      - name: The installed package exports the static demo site
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/venv/Scripts" ]; then BIN="$RUNNER_TEMP/venv/Scripts"; else BIN="$RUNNER_TEMP/venv/bin"; fi
+          cd "$RUNNER_TEMP/demo"
+          "$BIN/agentclearance" dashboard export --out "$RUNNER_TEMP/site"
+          test -f "$RUNNER_TEMP/site/index.html" && test -f "$RUNNER_TEMP/site/api/v1/runs.json"
+          grep -q '"source":"static"' "$RUNNER_TEMP/site/config.json"
 
   # Dogfood the published Action exactly as another repository would use it. This repository is
   # itself the demo project, so the Action runs the demo and compares it with the baseline.

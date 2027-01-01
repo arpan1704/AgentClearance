@@ -341,3 +341,9 @@ button:disabled {
     outline: 3px solid transparent;
   }
 }
+
+.demo-banner {
+  padding: 0.6rem 1.5rem;
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--border);
+}

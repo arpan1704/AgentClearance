@@ -54,3 +54,61 @@ export class ApiSource implements DataSource {
     return getJson(`${this.base}/compare?${params}`);
   }
 }
+
+// The public demo: the same responses, exported as files by `agentclearance dashboard export`
+// (src/agentclearance/dashboard/export.py has the layout). There is no server, so there are no
+// query parameters: every view is a file, and the run list is a single page.
+export class StaticSource implements DataSource {
+  constructor(private readonly base = "api/v1") {}
+
+  listRuns(): Promise<RunPage> {
+    return getJson(`${this.base}/runs.json`);
+  }
+
+  getRun(runId: string): Promise<RunReport> {
+    return this.file(`runs/${encodeURIComponent(runId)}.json`, `run ${runId}`);
+  }
+
+  getEvents(runId: string, scenario: string, trial: number): Promise<EventsResponse> {
+    const path = `runs/${encodeURIComponent(runId)}/events/${encodeURIComponent(scenario)}/${trial}.json`;
+    return this.file(path, `the timeline of ${scenario} trial ${trial}`);
+  }
+
+  compare(base: string, head: string): Promise<Comparison> {
+    const path = `compare/${encodeURIComponent(base)}..${encodeURIComponent(head)}.json`;
+    return this.file(path, "this comparison (the demo compares each run with newer runs only)");
+  }
+
+  private async file<T>(path: string, what: string): Promise<T> {
+    try {
+      return await getJson<T>(`${this.base}/${path}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        throw new ApiError(404, "not_in_demo", `The demo export doesn't include ${what}.`);
+      }
+      throw error;
+    }
+  }
+}
+
+export interface DemoInfo {
+  generated_at?: string;
+  agentclearance_version?: string;
+  link?: string | null;
+  built_from?: string | null;
+}
+
+/** Static when the site has a config.json saying so (an export), otherwise the live API. */
+export async function chooseSource(): Promise<{ source: DataSource; demo: DemoInfo | null }> {
+  try {
+    const response = await fetch("config.json", { headers: { Accept: "application/json" } });
+    if (response.ok) {
+      const config = (await response.json()) as { source?: string } & DemoInfo;
+      if (config.source === "static") return { source: new StaticSource(), demo: config };
+    }
+  } catch {
+    // No config (the local server answers 404 or non-JSON): use the API.
+  }
+  return { source: new ApiSource(), demo: null };
+}
+

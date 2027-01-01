@@ -3,10 +3,16 @@
 [![PyPI](https://img.shields.io/pypi/v/agentclearance)](https://pypi.org/project/agentclearance/)
 [![CI](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml/badge.svg)](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/arpan1704/AgentClearance/blob/main/LICENSE)
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://arpan1704.github.io/AgentClearance/)
 
 A release gate for tool-using AI agents. AgentClearance runs repeatable scenarios against your agent,
 checks every tool call against a policy **before the tool executes**, and records evidence you can
 use to block a release in CI.
+
+**[Live demo](https://arpan1704.github.io/AgentClearance/)**: the dashboard on three runs of the
+scripted demo agent (policy enforced, observe only, and a loosened policy), rebuilt on every push to
+`main`. Open a run's timeline to see each tool call, the policy decision and whether the tool ran, or
+compare two runs to see what a policy change lets through. No sign-up, nothing to install.
 
 > Status: alpha (v0.1.1). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).

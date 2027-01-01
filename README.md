@@ -111,6 +111,7 @@ and outputs are listed in the [quickstart](https://github.com/arpan1704/AgentCle
 - [Quickstart](https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md): install, the demo, connecting your own agent, CI.
 - [Threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md): what is tested and enforced, and the limitations.
 - [Demo script](https://github.com/arpan1704/AgentClearance/blob/main/docs/demo-script.md): a rehearsed 3-minute walkthrough.
+- [Dashboard design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/dashboard.md): the planned v0.2.0 dashboard (local, public demo and $0 hosted).
 - [Changelog](https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md): what changed in each release.
 - [Security policy](https://github.com/arpan1704/AgentClearance/blob/main/SECURITY.md): how to report a vulnerability privately.
 
@@ -190,7 +191,7 @@ synthetic data and mocked side effects.
 src/agentclearance/  core package: policy, guard, events, MCP client, runner, reports, CLI
   adapters/          framework adapters (LangGraph)
 action.yml           the GitHub Action
-docs/                quickstart, threat model, demo script
+docs/                quickstart, threat model, demo script, design/
 examples/            synthetic support agent, fixture MCP servers, AG-010 regression demo
 policies/            demo policy
 suites/              baseline and security scenarios

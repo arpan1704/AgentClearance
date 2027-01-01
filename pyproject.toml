@@ -53,6 +53,7 @@ server = [
 Homepage = "https://github.com/arpan1704/AgentClearance"
 Repository = "https://github.com/arpan1704/AgentClearance"
 Documentation = "https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md"
+Demo = "https://arpan1704.github.io/AgentClearance/"
 Changelog = "https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md"
 Issues = "https://github.com/arpan1704/AgentClearance/issues"
 

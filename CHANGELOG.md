@@ -27,6 +27,8 @@ configuration and scenario formats.
   key; keys are stored hashed, scoped, revocable and rate-limited. The web UI asks for a read key and
   marks runs uploaded without content. A Dockerfile and a Render blueprint deploy it on free tiers;
   see docs/hosted-dashboard.md.
+- A live demo of the dashboard: https://arpan1704.github.io/AgentClearance/ (linked from the README
+  and the package metadata).
 
 ### Changed
 

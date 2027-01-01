@@ -35,6 +35,7 @@ dependencies = [
 
 [project.optional-dependencies]
 openai = ["langchain-openai>=1.8,<2"]
+gemini = ["langchain-google-genai>=4,<5"]
 
 [project.urls]
 Homepage = "https://github.com/arpan1704/AgentClearance"
@@ -62,6 +63,7 @@ packages = ["src/agentclearance"]
 # source of truth; tests/unit/test_scaffold.py keeps this list equal to scaffold.DEMO_FILES.
 [tool.hatch.build.targets.wheel.force-include]
 "agentclearance.yaml" = "agentclearance/_demo/agentclearance.yaml"
+"agentclearance.gemini.yaml" = "agentclearance/_demo/agentclearance.gemini.yaml"
 "policies/demo_policy.yaml" = "agentclearance/_demo/policies/demo_policy.yaml"
 "suites/baseline.yaml" = "agentclearance/_demo/suites/baseline.yaml"
 "suites/security.yaml" = "agentclearance/_demo/suites/security.yaml"

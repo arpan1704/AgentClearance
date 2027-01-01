@@ -27,6 +27,9 @@ class TargetConfig(BaseModel):
     model_provider: ProviderName = "scripted"
     model_name: str | None = None
     temperature: float | None = None
+    # Live providers only. Free tiers cap requests per minute; the limit is shared by all trials.
+    requests_per_minute: float | None = Field(default=None, gt=0)
+    max_retries: int | None = Field(default=None, ge=0)  # retries on 429/5xx, with backoff
 
 
 class EvaluationConfig(BaseModel):

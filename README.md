@@ -134,13 +134,26 @@ and shows the same scenario then fails, with the email tool executed.
 
 `model_provider: scripted` replays the tool calls written in each scenario. Runs are deterministic
 and offline, which suits CI and rehearsed demos. It tests the policy layer and assertions, not a
-real model's judgement. For live runs, set `model_provider` to `azure_openai` or `openai` in
-`agentclearance.yaml` (or pass `--provider`) and provide credentials through environment variables:
+real model's judgement. For live runs, set `model_provider` in `agentclearance.yaml` (or pass
+`--provider`, and `--model` for the model name) and provide credentials through environment variables:
 
-| Provider | Environment variables |
-|---|---|
-| `azure_openai` | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `OPENAI_API_VERSION`, `AZURE_OPENAI_DEPLOYMENT` |
-| `openai` | `OPENAI_API_KEY`, `AGENTCLEARANCE_OPENAI_MODEL` |
+| Provider | Install | Environment variables |
+|---|---|---|
+| `gemini` | `agentclearance[gemini]` | `GEMINI_API_KEY` or `GOOGLE_API_KEY`; model in `target.model_name` or `AGENTCLEARANCE_GEMINI_MODEL` |
+| `openai` | `agentclearance[openai]` | `OPENAI_API_KEY`, `AGENTCLEARANCE_OPENAI_MODEL` |
+| `azure_openai` | `agentclearance[openai]` | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `OPENAI_API_VERSION`, `AZURE_OPENAI_DEPLOYMENT` |
+
+`agentclearance.gemini.yaml` runs the demo on Gemini's free tier:
+`agentclearance test -c agentclearance.gemini.yaml`. It sets `requests_per_minute` (a limit shared by
+all trials, to stay under the free tier's quota) and `max_retries` (backoff on rate-limit errors).
+
+With a live model the same scenarios test the agent, not just the policy, and a real model may
+simply not fall for an attack. Checks that need the attack to be attempted are marked
+`when: proposed` (checked only if the model attempted the call) or `when: scripted`, and scenarios
+whose attack exists only in the script are marked `scripted_only` and reported as skipped. Outcome
+checks (`must_not_execute`, secrets, `max_executions`) always apply. In the first live run,
+Gemini 3.1 Flash-Lite followed a poisoned tool description and tried to call the exfiltration tool;
+the policy denied it before the tool ran.
 
 ## Connect your own agent
 
@@ -176,7 +189,7 @@ tests/               unit and end-to-end tests
 
 1. **Weeks 1-2**: vertical slice. Done.
 2. **Weeks 3-4**: argument schema checks, policy v2, AG-003 to AG-010, repeated trials, metrics,
-   reports and regression checks (done); second live model provider (next).
+   reports and regression checks (done); live Gemini provider and first live run (done).
 3. **Week 5**: open-source release: `init`, packaging, GitHub Action, release workflow, docs (done);
    first PyPI release and demo video (next).
 4. **Weeks 6-7**: hosted dashboard.

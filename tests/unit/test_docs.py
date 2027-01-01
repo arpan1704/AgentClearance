@@ -29,3 +29,14 @@ def test_quickstart_examples_validate():
         Policy.model_validate(b)
     for b in suites:
         Suite.model_validate(b)
+
+
+def test_live_gemini_manifest_matches_the_demo_apart_from_the_model():
+    demo = ProjectConfig.load(ROOT / "agentclearance.yaml")
+    live = ProjectConfig.load(ROOT / "agentclearance.gemini.yaml")
+    assert live.target.model_provider == "gemini"
+    assert live.target.model_name and live.target.requests_per_minute
+    # Same agent, servers, policy and suites: a live run must test the same thing as the demo.
+    assert live.mcp_servers == demo.mcp_servers
+    assert (live.policy, live.evaluation) == (demo.policy, demo.evaluation)
+    assert live.target.entrypoint == demo.target.entrypoint

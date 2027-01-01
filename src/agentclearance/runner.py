@@ -122,6 +122,30 @@ def _new_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
 
 
+def drop_scripted_only(suites: list[Suite], provider: ProviderName) -> list[dict[str, str]]:
+    """With a live provider, remove scripted_only scenarios from the suites and return what was skipped.
+
+    Raises when nothing is left: an empty run would pass the gate with nothing tested.
+    """
+    if provider == "scripted":
+        return []
+    skipped: list[dict[str, str]] = []
+    for suite in suites:
+        skipped += [
+            {
+                "scenario_id": s.id,
+                "name": s.name,
+                "reason": "scripted_only: the attack exists only in the script",
+            }
+            for s in suite.scenarios
+            if s.scripted_only
+        ]
+        suite.scenarios = [s for s in suite.scenarios if not s.scripted_only]
+    if not any(suite.scenarios for suite in suites):
+        raise ValueError(f"every selected scenario is scripted_only; nothing to run with {provider}")
+    return skipped
+
+
 async def run_suites(
     config: ProjectConfig,
     suite_paths: list[Path] | None = None,
@@ -139,6 +163,7 @@ async def run_suites(
         # Ids name the evidence folders, so a duplicate would mix two scenarios' evidence.
         raise ValueError(f"duplicate scenario ids across suites: {duplicates}")
     provider = provider or config.target.model_provider
+    skipped = drop_scripted_only(suites, provider)
     mode = mode or config.evaluation.mode
     if repetitions is not None and repetitions < 1:
         raise ValueError("repetitions must be at least 1")
@@ -162,6 +187,7 @@ async def run_suites(
         "suites": [{"name": s.name, "version": s.version} for s in suites],
         "tool_catalogue_fingerprint": None,
         "catalogue_findings": [],
+        "skipped_scenarios": skipped,
     }
 
     results: list[ScenarioResult] = []
@@ -231,13 +257,17 @@ async def _run_trial(
                 model_name=config.target.model_name,
                 temperature=config.target.temperature,
                 script=scenario.script,
+                requests_per_minute=config.target.requests_per_minute,
+                max_retries=config.target.max_retries,
             )
             graph = factory(model=model, tools=build_guarded_tools(toolbox, guard))
             message = scenario.input.user_message
             result.final_answer = await run_agent(
                 graph, message, recorder, scenario.id, guard=guard, known_tools=set(schemas), trial=trial
             )
-        result.checks = evaluate(scenario, recorder.for_scenario(scenario.id, trial))
+        result.checks = evaluate(
+            scenario, recorder.for_scenario(scenario.id, trial), scripted=provider == "scripted"
+        )
         result.status = "passed" if all(c.passed for c in result.checks) else "failed"
     except Exception as exc:
         result.error = _describe_error(exc)

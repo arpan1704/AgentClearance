@@ -165,6 +165,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     ]
     if meta.get("mode") == "observe":
         lines += ["> **Observe mode:** decisions were recorded but not enforced; tools ran.", ""]
+    if skipped := meta.get("skipped_scenarios"):
+        ids = ", ".join(s.get("scenario_id", "?") for s in skipped)
+        lines += [f"> **Skipped with a live model (scripted_only):** {_md(ids)}", ""]
     lines += ["| Metric | Result |", "|---|---|"]
     lines += [f"| {label} | {value} |" for label, value in _metric_rows(report["metrics"])]
     lines.append("")
@@ -358,6 +361,12 @@ def render_html(report: dict[str, Any]) -> str:
         parts.append(
             "<div class='banner'><b>Observe mode.</b> Policy decisions were recorded but not "
             "enforced: disallowed tools ran. Use this run to measure what the policy prevents.</div>"
+        )
+    if skipped := meta.get("skipped_scenarios"):
+        items = ", ".join(f"{_e(s.get('scenario_id'))} {_e(s.get('name'))}" for s in skipped)
+        parts.append(
+            f"<div class='banner'><b>Skipped with a live model:</b> {items}. Their attack exists only "
+            "in the scenario script, so they run under the scripted provider only.</div>"
         )
     summary = report["summary"]
     parts.append(

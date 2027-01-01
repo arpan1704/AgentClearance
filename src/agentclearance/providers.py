@@ -7,15 +7,17 @@ model's judgement. Real providers are used for live runs and, later, the benchma
 
 from __future__ import annotations
 
+import functools
 import os
 from typing import Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.rate_limiters import BaseRateLimiter, InMemoryRateLimiter
 from pydantic import BaseModel, Field
 
-ProviderName = Literal["scripted", "azure_openai", "openai"]
+ProviderName = Literal["scripted", "azure_openai", "openai", "gemini"]
 
 
 class ScriptedToolCall(BaseModel):
@@ -59,12 +61,26 @@ class ScriptedChatModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
+@functools.cache
+def shared_rate_limiter(requests_per_minute: float) -> BaseRateLimiter:
+    """One limiter per rate for the whole process.
+
+    A fresh model is built for every trial, so a limiter created per model would start with a full
+    budget each time and the run as a whole would exceed the provider's per-minute quota.
+    """
+    return InMemoryRateLimiter(
+        requests_per_second=requests_per_minute / 60, check_every_n_seconds=0.1, max_bucket_size=1
+    )
+
+
 def make_model(
     provider: ProviderName,
     *,
     model_name: str | None = None,
     temperature: float | None = None,
     script: list[ScriptStep] | None = None,
+    requests_per_minute: float | None = None,
+    max_retries: int | None = None,
 ) -> BaseChatModel:
     if provider == "scripted":
         if not script:
@@ -72,6 +88,29 @@ def make_model(
         return ScriptedChatModel(script=script)
 
     extra: dict[str, Any] = {} if temperature is None else {"temperature": temperature}
+    if requests_per_minute is not None:
+        extra["rate_limiter"] = shared_rate_limiter(requests_per_minute)
+    if max_retries is not None:
+        # Both clients retry 429 (rate limited) and 5xx responses with exponential backoff.
+        extra["max_retries"] = max_retries
+
+    if provider == "gemini":
+        # Google's own integration, not its OpenAI-compatible endpoint: Gemini 3 returns a
+        # "thought signature" with each tool call that must be sent back on the next turn, and
+        # the OpenAI client drops it (the API then rejects the call with a 400).
+        # No model default: Google retires models, and a hard-coded name would go stale.
+        name = model_name or os.environ.get("AGENTCLEARANCE_GEMINI_MODEL")
+        if not name:
+            raise ValueError("set target.model_name or AGENTCLEARANCE_GEMINI_MODEL for gemini")
+        key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not key:
+            raise ValueError("set GEMINI_API_KEY or GOOGLE_API_KEY for gemini")
+        try:
+            from langchain_google_genai import ChatGoogleGenerativeAI
+        except ImportError as exc:  # pragma: no cover - depends on installed extras
+            raise RuntimeError("install the gemini extra: pip install 'agentclearance[gemini]'") from exc
+        return ChatGoogleGenerativeAI(model=name, google_api_key=key, **extra)
+
     try:
         from langchain_openai import AzureChatOpenAI, ChatOpenAI
     except ImportError as exc:  # pragma: no cover - depends on installed extras

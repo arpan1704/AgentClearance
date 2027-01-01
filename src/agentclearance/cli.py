@@ -2,7 +2,8 @@
 
 Exit codes for `test` and `ci`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did
 not pass, or for `ci --baseline`, the run regressed), 2 AgentClearance or configuration error.
-`compare` exits 1 on a regression; `report` exits 0 once the reports are written.
+`compare` exits 1 on a regression; `report` exits 0 once the reports are written. `dashboard`
+serves the read API until stopped; it exits 2 if the [dashboard] extra is missing.
 """
 
 from __future__ import annotations
@@ -362,3 +363,36 @@ def compare(
         raise _fail(exc) from exc
     _print_comparison(comparison)
     raise typer.Exit(1 if comparison["regressed"] else 0)
+
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+@app.command()
+def dashboard(
+    runs_dir: Annotated[Path, typer.Option(help="Where runs are stored.")] = DEFAULT_RUNS_DIR,
+    host: Annotated[str, typer.Option(help="Address to listen on. Keep the default unless you mean it.")] = (
+        "127.0.0.1"
+    ),
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8765,
+) -> None:
+    """Serve the dashboard API over your local runs (needs the [dashboard] extra)."""
+    try:
+        import uvicorn
+
+        from agentclearance.dashboard.api import create_app
+        from agentclearance.dashboard.store import FileRunStore
+    except ImportError as exc:
+        raise _fail(
+            RuntimeError("the dashboard needs the [dashboard] extra: pip install 'agentclearance[dashboard]'")
+        ) from exc
+    if host not in LOOPBACK_HOSTS:
+        # No authentication in local mode: anything that can reach this address can read the runs.
+        typer.echo(f"warning: listening on {host} exposes your runs, unauthenticated, to others", err=True)
+    if not runs_dir.is_dir():
+        typer.echo(f"note: {runs_dir} doesn't exist yet; run agentclearance test first", err=True)
+    shown = f"[{host}]" if ":" in host else host
+    typer.echo(f"AgentClearance dashboard API on http://{shown}:{port}  (runs from {runs_dir.resolve()})")
+    base = f"http://{shown}:{port}"
+    typer.echo(f"  runs: {base}/api/v1/runs   API docs: {base}/docs   Ctrl+C to stop")
+    uvicorn.run(create_app(FileRunStore(runs_dir)), host=host, port=port, log_level="warning")

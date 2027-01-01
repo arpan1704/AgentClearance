@@ -55,6 +55,7 @@ agentclearance test                    # 9 scenarios, release gate, metrics; exi
 agentclearance test --mode observe     # same run with nothing blocked: what would have happened
 agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression check + reports
 agentclearance report latest           # report.html / .json / .md for the newest run
+agentclearance dashboard               # preview: runs as a local JSON API (needs the [dashboard] extra)
 ```
 
 To test your own agent, start from the minimal starter instead: `agentclearance init my-project

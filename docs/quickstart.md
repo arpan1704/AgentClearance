@@ -9,7 +9,9 @@ Requirements: Python 3.12 or newer.
 
 ```bash
 pip install agentclearance
-# before the first PyPI release:
+# live-model providers are optional extras:
+pip install "agentclearance[gemini]"    # or [openai]
+# the latest unreleased code:
 pip install "git+https://github.com/arpan1704/AgentClearance"
 ```
 

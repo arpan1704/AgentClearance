@@ -1,10 +1,14 @@
 # AgentClearance
 
+[![PyPI](https://img.shields.io/pypi/v/agentclearance)](https://pypi.org/project/agentclearance/)
+[![CI](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml/badge.svg)](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 A release gate for tool-using AI agents. AgentClearance runs repeatable scenarios against your agent,
 checks every tool call against a policy **before the tool executes**, and records evidence you can
 use to block a release in CI.
 
-> Status: alpha, preparing the first release. Not a security certification: passing a finite
+> Status: alpha (v0.1.0). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](docs/threat-model.md).
 
 ## What works today
@@ -27,7 +31,10 @@ use to block a release in CI.
   positives and secret exposures, each with its count and a 95% confidence interval.
 - **Reports and regression checks**: self-contained HTML, JSON and Markdown reports; comparison
   with an accepted baseline that fails the release when anything got worse.
-- **CI exit codes**: `0` gate passed, `1` gate failed or regressed, `2` AgentClearance or configuration error.
+- **Live models**: Gemini, OpenAI and Azure OpenAI providers (optional extras), with a shared
+  rate limit and retries; scenarios distinguish policy checks from what a live model actually attempts.
+- **GitHub Action** and **CI exit codes**: `0` gate passed, `1` gate failed or regressed, `2`
+  AgentClearance or configuration error.
 
 ## Quickstart
 
@@ -35,8 +42,8 @@ Requires Python 3.12 or newer. Everything runs locally and offline: the demo use
 model, synthetic data and mocked tools, so no API key is needed.
 
 ```bash
-# 1. Install (until the first PyPI release, install from GitHub)
-pip install "git+https://github.com/arpan1704/AgentClearance"
+# 1. Install
+pip install agentclearance
 
 # 2. Create the demo project: a sample support agent, MCP fixture servers, a policy and suites
 agentclearance init demo
@@ -86,7 +93,7 @@ the Markdown summary to the GitHub Actions job summary when it runs in Actions.
   with:
     python-version: "3.12"
 - run: pip install -r requirements.txt      # your agent's dependencies
-- uses: arpan1704/AgentClearance@v0.1.0      # available once v0.1.0 is tagged
+- uses: arpan1704/AgentClearance@v0.1.0
   with:
     baseline: baselines/accepted.json       # optional: fail on any regression
 ```
@@ -100,6 +107,7 @@ and outputs are listed in the [quickstart](docs/quickstart.md#5-gate-your-releas
 - [Quickstart](docs/quickstart.md): install, the demo, connecting your own agent, CI.
 - [Threat model](docs/threat-model.md): what is tested and enforced, and the limitations.
 - [Demo script](docs/demo-script.md): a rehearsed 3-minute walkthrough.
+- [Changelog](CHANGELOG.md): what changed in each release.
 
 ## The demo
 
@@ -191,7 +199,7 @@ tests/               unit and end-to-end tests
 2. **Weeks 3-4**: argument schema checks, policy v2, AG-003 to AG-010, repeated trials, metrics,
    reports and regression checks (done); live Gemini provider and first live run (done).
 3. **Week 5**: open-source release: `init`, packaging, GitHub Action, release workflow, docs (done);
-   first PyPI release and demo video (next).
+   first PyPI release, v0.1.0 (this release); demo video (later).
 4. **Weeks 6-7**: hosted dashboard.
 5. **Week 8**: public cross-model benchmark.
 

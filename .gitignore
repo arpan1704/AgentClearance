@@ -7,5 +7,8 @@ build/
 .pytest_cache/
 .ruff_cache/
 .agentclearance/
+node_modules/
+# Built web UI: produced by `npm run build` in web/, shipped in the wheel, never committed.
+src/agentclearance/dashboard/static/
 .env
 ~$*.docx

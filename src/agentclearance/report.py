@@ -129,7 +129,7 @@ def build_report(
 
 
 def format_rate(r: Any) -> str:
-    """'0/8 (0%, 95% CI 0-32%)'; 'n/a' when nothing was measured."""
+    """'0/8 (0%, 95% CI 0%-32%)'; 'n/a' when nothing was measured."""
     if not isinstance(r, dict):
         return "n/a" if r is None else str(r)
     if r.get("value") is None:

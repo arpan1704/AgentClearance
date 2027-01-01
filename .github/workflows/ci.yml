@@ -43,6 +43,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The dashboard's web UI (web/): type check, tests, production build.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   # What a new user does: install the built package in a clean environment, outside this
   # repository, create the demo with `init` and run it. Catches anything missing from the wheel.
   package:
@@ -56,8 +74,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web UI into the package
+        working-directory: web
+        run: npm ci && npm run build
       - name: Build the wheel
         run: python -m pip install uv && uv build
+      - name: The wheel ships the web UI
+        shell: bash
+        run: |
+          python -c "import glob, sys, zipfile; names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist(); sys.exit(0 if 'agentclearance/dashboard/static/index.html' in names else 'the wheel has no web UI')"
       - name: Install it in a clean environment and run the demo from it
         shell: bash
         run: |
@@ -73,6 +103,24 @@ jobs:
           "$BIN/agentclearance" init starter --template minimal
           cd starter
           "$BIN/agentclearance" test
+      - name: The installed dashboard serves the UI and the demo's runs
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/venv/Scripts" ]; then BIN="$RUNNER_TEMP/venv/Scripts"; else BIN="$RUNNER_TEMP/venv/bin"; fi
+          "$BIN/python" -m pip install --quiet "$(ls dist/*.whl)[dashboard]"
+          cd "$RUNNER_TEMP/demo"
+          "$BIN/python" - <<'PY'
+          from pathlib import Path
+          from fastapi.testclient import TestClient
+          from agentclearance.dashboard.api import create_app
+          from agentclearance.dashboard.store import FileRunStore
+          client = TestClient(create_app(FileRunStore(Path(".agentclearance/runs"))))
+          page = client.get("/")
+          assert page.status_code == 200 and 'id="root"' in page.text, page.text[:200]
+          runs = client.get("/api/v1/runs").json()["runs"]
+          assert runs and runs[0]["gate_verdict"] == "passed", runs
+          print("dashboard OK:", len(runs), "run(s)")
+          PY
 
   # Dogfood the published Action exactly as another repository would use it. This repository is
   # itself the demo project, so the Action runs the demo and compares it with the baseline.

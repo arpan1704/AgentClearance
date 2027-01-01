@@ -33,7 +33,8 @@ def runs(tmp_path, make_run):
 
 @pytest.fixture
 def client(runs):
-    return TestClient(create_app(FileRunStore(runs)))
+    # API only, so the tests don't depend on whether the web UI has been built.
+    return TestClient(create_app(FileRunStore(runs), static_dir=None))
 
 
 def _results(runs, run_id):
@@ -110,3 +111,30 @@ def test_cli_serves_on_loopback_by_default_and_warns_otherwise(monkeypatch, tmp_
     assert result.exit_code == 0, result.output
     assert calls[-1]["host"] == "0.0.0.0" and calls[-1]["port"] == 9000
     assert "exposes your runs, unauthenticated" in result.output
+
+
+def test_serves_a_built_ui_at_the_root_with_security_headers(runs, tmp_path):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+    client = TestClient(create_app(FileRunStore(runs), static_dir=static))
+    page = client.get("/")
+    assert page.status_code == 200 and "<div id=root>" in page.text
+    csp = page.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp and "unsafe-inline" not in csp
+    assert page.headers["x-content-type-options"] == "nosniff"
+    # API routes still win over the UI mount, and carry the same headers.
+    health = client.get("/api/v1/health")
+    assert health.json()["status"] == "ok" and "content-security-policy" in health.headers
+    assert client.get("/api/v1/nothing").json()["error"]["code"] == "not_found"
+
+
+def test_without_a_ui_build_the_root_says_how_to_build_it(client):
+    body = client.get("/").json()
+    assert body["runs"] == "/api/v1/runs" and "npm run build" in body["ui"]
+
+
+def test_api_docs_are_exempt_from_the_strict_policy(client):
+    # Swagger UI loads its scripts from a CDN, which the strict policy would block.
+    docs = client.get("/docs")
+    assert docs.status_code == 200 and "content-security-policy" not in docs.headers

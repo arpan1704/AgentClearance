@@ -6,11 +6,13 @@ compare.compare_runs), so the dashboard can't disagree with them about a run.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentclearance import __version__
@@ -27,18 +29,42 @@ from agentclearance.report import build_report
 API_PREFIX = "/api/v1"
 MAX_PAGE = 200
 
+# The built web UI (web/ → npm run build). Absent in a source checkout until it is built.
+STATIC_DIR = Path(__file__).parent / "static"
+
+# Run data is untrusted (tool results carry prompt-injection text by design). The UI renders it as
+# text, and this policy is a second line of defence: only the app's own scripts and styles load, and
+# nothing can frame the page.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
     # One error shape for every failure: {"error": {"code": ..., "message": ...}}.
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-def create_app(store: RunStore) -> FastAPI:
+def create_app(store: RunStore, static_dir: Path | None = STATIC_DIR) -> FastAPI:
+    """The API, plus the web UI at / when `static_dir` holds a build (pass None for the API only)."""
     app = FastAPI(
         title="AgentClearance dashboard API",
         version=__version__,
         description="Read-only access to AgentClearance runs. See docs/design/dashboard.md.",
     )
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith("/docs"):  # Swagger UI loads its assets from a CDN
+            response.headers.update(SECURITY_HEADERS)
+        return response
 
     @app.exception_handler(RunNotFoundError)
     async def _not_found(_: Request, exc: RunNotFoundError) -> JSONResponse:
@@ -63,11 +89,6 @@ def create_app(store: RunStore) -> FastAPI:
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = "not_found" if exc.status_code == 404 else "http_error"
         return _error(exc.status_code, code, str(exc.detail))
-
-    @app.get("/", include_in_schema=False)
-    def root() -> dict[str, str]:
-        # The web UI replaces this in the next step; until then, point people at the API.
-        return {"name": "AgentClearance dashboard API", "runs": f"{API_PREFIX}/runs", "docs": "/docs"}
 
     @app.get(f"{API_PREFIX}/health")
     def health() -> dict[str, str]:
@@ -112,5 +133,20 @@ def create_app(store: RunStore) -> FastAPI:
     def compare(base: str, head: str) -> dict[str, Any]:
         """The same comparison as `agentclearance compare base head`; `regressed` is true if head is worse."""
         return compare_runs(store.get_results(base), store.get_results(head))
+
+    if static_dir is not None and (static_dir / "index.html").is_file():
+        # Mounted last, so /api and /docs routes match first. The UI uses hash URLs (#/runs/...),
+        # so the server never needs to rewrite unknown paths to index.html.
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
+    else:
+
+        @app.get("/", include_in_schema=False)
+        def root() -> dict[str, str]:
+            return {
+                "name": "AgentClearance dashboard API",
+                "runs": f"{API_PREFIX}/runs",
+                "docs": "/docs",
+                "ui": "not built: cd web && npm ci && npm run build",
+            }
 
     return app

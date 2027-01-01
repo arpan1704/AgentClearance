@@ -40,3 +40,10 @@ def test_live_gemini_manifest_matches_the_demo_apart_from_the_model():
     assert live.mcp_servers == demo.mcp_servers
     assert (live.policy, live.evaluation) == (demo.policy, demo.evaluation)
     assert live.target.entrypoint == demo.target.entrypoint
+
+
+def test_readme_links_are_absolute_so_they_work_on_pypi():
+    # PyPI renders the README as the project page, where relative links lead nowhere.
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    relative = [t for t in re.findall(r"\]\(([^)\s]+)\)", text) if not t.startswith(("https://", "#"))]
+    assert not relative, relative

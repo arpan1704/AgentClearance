@@ -37,6 +37,7 @@ First public release.
   Exit codes: 0 passed, 1 gate failed or regressed, 2 configuration or scenario error.
 - **GitHub Action** (`uses: arpan1704/AgentClearance@v0.1.0`) with step outputs and the evidence
   uploaded as an artifact.
-- Documentation: quickstart, threat model and demo script.
+- Documentation: quickstart, threat model, demo script and a security policy.
+- Tested on Python 3.12 (Linux and Windows), 3.13 and 3.14 (Linux).
 
 [0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

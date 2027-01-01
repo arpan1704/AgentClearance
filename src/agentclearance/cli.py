@@ -376,11 +376,11 @@ def dashboard(
     ),
     port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8765,
 ) -> None:
-    """Serve the dashboard API over your local runs (needs the [dashboard] extra)."""
+    """Open the dashboard: your local runs in the browser (needs the [dashboard] extra)."""
     try:
         import uvicorn
 
-        from agentclearance.dashboard.api import create_app
+        from agentclearance.dashboard.api import STATIC_DIR, create_app
         from agentclearance.dashboard.store import FileRunStore
     except ImportError as exc:
         raise _fail(
@@ -392,7 +392,11 @@ def dashboard(
     if not runs_dir.is_dir():
         typer.echo(f"note: {runs_dir} doesn't exist yet; run agentclearance test first", err=True)
     shown = f"[{host}]" if ":" in host else host
-    typer.echo(f"AgentClearance dashboard API on http://{shown}:{port}  (runs from {runs_dir.resolve()})")
     base = f"http://{shown}:{port}"
-    typer.echo(f"  runs: {base}/api/v1/runs   API docs: {base}/docs   Ctrl+C to stop")
+    typer.echo(f"AgentClearance dashboard on {base}  (runs from {runs_dir.resolve()})")
+    if not (STATIC_DIR / "index.html").is_file():
+        # Only in a source checkout: released wheels always contain the built UI.
+        note = "note: the web UI isn't built (cd web && npm ci && npm run build); serving the API only"
+        typer.echo(note, err=True)
+    typer.echo(f"  API: {base}/api/v1/runs   API docs: {base}/docs   Ctrl+C to stop")
     uvicorn.run(create_app(FileRunStore(runs_dir)), host=host, port=port, log_level="warning")

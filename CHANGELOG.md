@@ -9,10 +9,12 @@ configuration and scenario formats.
 
 ### Added
 
-- `agentclearance dashboard` (preview, optional extra `[dashboard]`): a read-only JSON API over
-  local runs on 127.0.0.1: the run list with cursor pagination, a run's report, the event timeline
-  per scenario and trial, and run comparison. It uses the same gate rule and comparison as the CLI.
-  The web UI follows in a later release.
+- `agentclearance dashboard` (optional extra `[dashboard]`): a local web dashboard on 127.0.0.1 with
+  the run list, run details (gate verdict, metrics with confidence intervals, findings, scenarios
+  and checks), the event timeline of every trial with denied calls highlighted, and a comparison of
+  two runs. It uses the same gate rule and comparison as the CLI.
+- A read-only JSON API behind it (`/api/v1`): runs with cursor pagination, a run's report, a trial's
+  events and run comparison. The pages are served with a strict Content-Security-Policy.
 
 ## [0.1.1] - 2027-01-01
 

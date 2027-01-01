@@ -82,11 +82,12 @@ agentclearance compare <old-run> latest
   agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
   ```
   It reports AG-004 and AG-007 as regressed and attack success rising from 0/8 to 2/8, then exits 1.
-- **Dashboard API (preview).** `pip install 'agentclearance[dashboard]'`, then
-  `agentclearance dashboard` serves your runs as JSON on http://127.0.0.1:8765: the run list
-  (`/api/v1/runs`), a run's report, its event timeline and run comparison, with interactive API docs at
-  `/docs`. It listens on your machine only and has no login, so don't pass `--host 0.0.0.0` on a shared
-  network. The web UI comes next; see the [design](design/dashboard.md).
+- **Dashboard.** `pip install 'agentclearance[dashboard]'`, then `agentclearance dashboard` and open
+  http://127.0.0.1:8765. It shows the run list, each run's gate verdict, metrics and findings, the
+  timeline of every trial (what the model proposed, which policy rule decided, and whether the tool
+  ran), and a comparison of any two runs. The same data is available as JSON under `/api/v1` (docs at
+  `/docs`). It listens on your machine only and has no login, so don't pass `--host 0.0.0.0` on a
+  shared network. See the [design](design/dashboard.md).
 
 ## 4. Connect your own agent
 

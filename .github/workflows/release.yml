@@ -25,6 +25,14 @@ jobs:
           python-version: "3.12"
       - name: Install build tools
         run: python -m pip install uv twine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web UI into the package
+        working-directory: web
+        run: npm ci && npm run build
       - name: The tag must match the package version
         if: github.event_name == 'push'
         run: |
@@ -37,6 +45,10 @@ jobs:
         run: uv build
       - name: Check the package metadata
         run: twine check --strict dist/*
+      - name: The wheel ships the web UI
+        shell: bash
+        run: |
+          python -c "import glob, sys, zipfile; names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist(); sys.exit(0 if 'agentclearance/dashboard/static/index.html' in names else 'the wheel has no web UI')"
       - name: Install the wheel in a clean environment and run the demo
         run: |
           python -m venv "$RUNNER_TEMP/venv"

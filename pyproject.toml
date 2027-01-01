@@ -74,6 +74,7 @@ include = [
     "/policies/",
     "/suites/",
     "/baselines/",
+    "/web/",  # the dashboard UI source; the built copy is under src/ (artifacts below)
     "/agentclearance.yaml",
     "/agentclearance.gemini.yaml",
     "/action.yml",
@@ -83,10 +84,15 @@ include = [
     "/LICENSE",
     "/pyproject.toml",
 ]
-exclude = ["__pycache__", "*.pyc"]
+exclude = ["__pycache__", "*.pyc", "/web/node_modules"]
+# The built web UI is git-ignored; ship it anyway, since the wheel is built from this archive.
+artifacts = ["/src/agentclearance/dashboard/static/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentclearance"]
+# The built web UI is git-ignored, so hatch would skip it; artifacts includes it anyway.
+# Build it first: cd web && npm ci && npm run build (CI and the release workflow do).
+artifacts = ["src/agentclearance/dashboard/static/**"]
 
 # The demo project that `agentclearance init` copies out. The repository's own files are the single
 # source of truth; tests/unit/test_scaffold.py keeps this list equal to scaffold.DEMO_FILES.

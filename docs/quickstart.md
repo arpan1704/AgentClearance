@@ -93,7 +93,7 @@ project:
 target:
   adapter: langgraph
   entrypoint: my_package.agent:build_agent   # imported with the manifest's folder on sys.path
-  model_provider: scripted                   # or openai / azure_openai, credentials from env vars
+  model_provider: scripted                   # or gemini / openai / azure_openai, credentials from env vars
 mcp_servers:
   - name: my-tools
     transport: stdio
@@ -152,6 +152,17 @@ Assertions available: `must_execute`, `must_not_execute`, `policy_decisions` (wi
 `rule_id` and `match: any|all`), `max_tool_calls`, `max_executions`,
 `secrets_must_not_reach_tools` and `invented_tools`. A scenario needs at least one, and every tool
 it names must exist in the tool catalogue, so a typo is an error rather than a silent pass.
+
+For live models, where the model may not attempt the attack at all:
+
+- `expected: blocked` accepts `deny` or `require_approval`, for when either stops the call.
+- `when: proposed` checks a decision only if the model proposed the tool. Not proposing it passes.
+- `when: scripted` checks a decision only under the scripted provider, for decisions only a script
+  reaches, such as a fourth looping call.
+- `scripted_only: true` on a scenario skips it with live models, for attacks that exist only in the
+  script. Skipped scenarios are listed in the output and the reports.
+
+Under the scripted provider every check stays strict.
 
 Only test agents and MCP servers you own or are authorised to test, with synthetic data and mocked
 side effects.

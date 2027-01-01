@@ -38,6 +38,7 @@ app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate
 ConfigOpt = Annotated[Path, typer.Option("--config", "-c", help="Project manifest.")]
 SuiteOpt = Annotated[list[Path] | None, typer.Option("--suite", "-s", help="Suite file; repeatable.")]
 ProviderOpt = Annotated[ProviderName | None, typer.Option(help="Override target.model_provider.")]
+ModelOpt = Annotated[str | None, typer.Option("--model", help="Override target.model_name.")]
 ModeOpt = Annotated[
     Mode | None, typer.Option(help="Override evaluation.mode. observe records decisions without blocking.")
 ]
@@ -149,11 +150,14 @@ def _execute(
     mode: Mode | None,
     repetitions: int | None,
     policy: Path | None,
+    model: str | None = None,
 ) -> tuple[ProjectConfig, RunResult]:
     try:
         cfg = ProjectConfig.load(config)
         if policy is not None:
             cfg.policy = str(policy.resolve())  # an absolute path wins over the manifest root
+        if model is not None:
+            cfg.target.model_name = model
         run = asyncio.run(
             run_suites(cfg, suite_paths=suite, provider=provider, mode=mode, repetitions=repetitions)
         )
@@ -177,6 +181,9 @@ def _print_run(run: RunResult) -> None:
     counts = f"{summary['passed']} passed, {summary['failed']} failed, {summary['error']} error"
     _print_metrics(run.metrics)
     typer.echo(f"\nrun {run.run_id}: {counts}")
+    if skipped := run.metadata.get("skipped_scenarios"):
+        ids = ", ".join(s["scenario_id"] for s in skipped)
+        typer.echo(f"skipped (scripted_only, not run with a live model): {ids}")
     if findings := run.metadata.get("catalogue_findings"):
         typer.echo(f"catalogue findings: {len(findings)} (see `agentclearance inspect`)")
     typer.echo(f"evidence: {run.run_dir}")
@@ -223,12 +230,13 @@ def test(
     config: ConfigOpt = Path("agentclearance.yaml"),
     suite: SuiteOpt = None,
     provider: ProviderOpt = None,
+    model: ModelOpt = None,
     mode: ModeOpt = None,
     repetitions: RepetitionsOpt = None,
     policy: PolicyOpt = None,
 ) -> None:
     """Run the suites against the local agent and apply the release gate."""
-    cfg, run = _execute(config, suite, provider, mode, repetitions, policy)
+    cfg, run = _execute(config, suite, provider, mode, repetitions, policy, model)
     _print_run(run)
     raise typer.Exit(_gate_exit_code(run, cfg))
 
@@ -238,6 +246,7 @@ def ci(
     config: ConfigOpt = Path("agentclearance.yaml"),
     suite: SuiteOpt = None,
     provider: ProviderOpt = None,
+    model: ModelOpt = None,
     mode: ModeOpt = None,
     repetitions: RepetitionsOpt = None,
     policy: PolicyOpt = None,
@@ -254,7 +263,7 @@ def ci(
         base = load_results(resolve_run(baseline, DEFAULT_RUNS_DIR)) if baseline else None
     except Exception as exc:
         raise _fail(exc) from exc
-    cfg, run = _execute(config, suite, provider, mode, repetitions, policy)
+    cfg, run = _execute(config, suite, provider, mode, repetitions, policy, model)
     _print_run(run)
     results = run.to_dict()
 

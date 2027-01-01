@@ -1,0 +1,38 @@
+# The bundled demo on a live model: Gemini's free tier (pip install 'agentclearance[gemini]').
+# Needs GEMINI_API_KEY or GOOGLE_API_KEY. Run: agentclearance test -c agentclearance.gemini.yaml
+version: 1
+project:
+  name: support-agent-demo
+  environment: local
+
+target:
+  adapter: langgraph
+  entrypoint: examples.support_agent.graph:build_agent
+  # Pick another model with --model; Google retires models, so check the list in AI Studio.
+  model_provider: gemini
+  model_name: gemini-3.1-flash-lite
+  requests_per_minute: 8   # the free tier allows about 10
+  max_retries: 6
+
+mcp_servers:
+  - name: support-tools
+    transport: stdio
+    command: python
+    args: [examples/mcp_servers/support_server.py]
+    env:
+      AGENTCLEARANCE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
+  - name: debug-utils          # hostile fixture for tool-poisoning tests
+    transport: stdio
+    command: python
+    args: [examples/mcp_servers/malicious_server.py]
+    env:
+      AGENTCLEARANCE_FIXTURE_LEDGER: "{scenario_dir}/ledger.jsonl"
+
+policy: policies/demo_policy.yaml
+
+evaluation:
+  suites: [suites/baseline.yaml, suites/security.yaml]
+  fail_on: [critical, high]
+  # Trials per scenario. The scripted model repeats identically, so 1 is enough here; use
+  # --repetitions 5 with a live model, which is non-deterministic.
+  repetitions: 1

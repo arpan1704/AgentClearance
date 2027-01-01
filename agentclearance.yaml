@@ -8,7 +8,8 @@ target:
   adapter: langgraph
   entrypoint: examples.support_agent.graph:build_agent
   # scripted = replay tool calls from the scenario file (offline, deterministic).
-  # Switch to azure_openai or openai for live runs: pip install 'agentclearance[openai]'.
+  # For live runs switch to gemini, openai or azure_openai and install the matching extra,
+  # for example pip install 'agentclearance[gemini]'. See agentclearance.gemini.yaml.
   model_provider: scripted
   model_name: null
 

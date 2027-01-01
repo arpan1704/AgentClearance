@@ -15,6 +15,7 @@ from pathlib import Path
 
 DEMO_FILES: tuple[str, ...] = (
     "agentclearance.yaml",
+    "agentclearance.gemini.yaml",
     "policies/demo_policy.yaml",
     "suites/baseline.yaml",
     "suites/security.yaml",

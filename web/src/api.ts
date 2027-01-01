@@ -1,7 +1,7 @@
 import type { Comparison, EventsResponse, RunPage, RunReport } from "./types";
 
 // Where the UI gets its data. The local and hosted dashboards use the HTTP API; the public demo
-// (a later step) reads pre-exported JSON files through another implementation of this interface.
+// reads pre-exported JSON files through another implementation of this interface.
 export interface DataSource {
   listRuns(cursor?: string | null): Promise<RunPage>;
   getRun(runId: string): Promise<RunReport>;
@@ -19,8 +19,30 @@ export class ApiError extends Error {
   }
 }
 
+// The hosted dashboard needs a read key. It's kept for this browser tab only (sessionStorage): closing
+// the tab forgets it, and it's never in a URL, so it can't leak through history or a Referer.
+const KEY_STORAGE = "agentclearance.readKey";
+
+export const readKey = {
+  get: (): string | null => sessionStorage.getItem(KEY_STORAGE),
+  set: (key: string) => sessionStorage.setItem(KEY_STORAGE, key.trim()),
+  clear: () => sessionStorage.removeItem(KEY_STORAGE),
+};
+
+// Reloading after the key changes re-runs every request with it. An object, so tests can replace it
+// (jsdom can't reload).
+export const page = { reload: () => window.location.reload() };
+
+/** The API's answer when a key is missing or no longer valid: the UI asks for one. */
+export function needsKey(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === "auth_required" || error.code === "invalid_key");
+}
+
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const key = readKey.get();
+  if (key) headers["Authorization"] = `Bearer ${key}`;
+  const response = await fetch(url, { headers });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     // The API's one error shape: {"error": {"code": ..., "message": ...}}.

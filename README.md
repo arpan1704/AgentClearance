@@ -57,6 +57,7 @@ agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression 
 agentclearance report latest           # report.html / .json / .md for the newest run
 agentclearance dashboard               # browse runs, timelines and comparisons (needs the [dashboard] extra)
 agentclearance dashboard export --out site   # the same, as a static site you can host anywhere
+agentclearance upload latest --dry-run       # what a hosted dashboard would receive (no free text by default)
 ```
 
 To test your own agent, start from the minimal starter instead: `agentclearance init my-project
@@ -113,7 +114,8 @@ and outputs are listed in the [quickstart](https://github.com/arpan1704/AgentCle
 - [Quickstart](https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md): install, the demo, connecting your own agent, CI.
 - [Threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md): what is tested and enforced, and the limitations.
 - [Demo script](https://github.com/arpan1704/AgentClearance/blob/main/docs/demo-script.md): a rehearsed 3-minute walkthrough.
-- [Dashboard design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/dashboard.md): the planned v0.2.0 dashboard (local, public demo and $0 hosted).
+- [Hosted dashboard](https://github.com/arpan1704/AgentClearance/blob/main/docs/hosted-dashboard.md): keep CI runs in one place, behind API keys, on free Render + Neon.
+- [Dashboard design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/dashboard.md): the v0.2.0 dashboard (local, public demo and $0 hosted).
 - [Changelog](https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md): what changed in each release.
 - [Security policy](https://github.com/arpan1704/AgentClearance/blob/main/SECURITY.md): how to report a vulnerability privately.
 

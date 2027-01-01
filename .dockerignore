@@ -1,0 +1,11 @@
+# Only what deploy/Dockerfile copies matters; keep everything local or large out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!web/
+web/node_modules/
+src/agentclearance/dashboard/static/
+**/__pycache__/

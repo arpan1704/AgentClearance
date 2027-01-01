@@ -347,3 +347,21 @@ button:disabled {
   background: var(--warn-bg);
   border-bottom: 1px solid var(--border);
 }
+
+.key-form {
+  max-width: 40rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.key-form input {
+  width: 22rem;
+  max-width: 100%;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.forget-key {
+  margin-left: auto;
+}

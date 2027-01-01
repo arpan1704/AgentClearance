@@ -94,11 +94,13 @@ export interface RunReport {
     model?: { provider?: string; name?: string | null };
     mode?: string;
     fail_on?: Severity[] | null;
-    policy?: { version?: string; fingerprint?: string };
+    policy?: { version?: string; fingerprint?: string; upload_raw_prompts?: boolean };
     suites?: { name: string; version: string }[];
     tool_catalogue_fingerprint?: string;
     catalogue_findings?: CatalogueFinding[];
     skipped_scenarios?: { scenario_id: string; reason?: string }[];
+    // Added by the hosted dashboard: how the run was uploaded.
+    upload?: { content_level: "metadata" | "content"; uploaded_at: string | null };
   };
   gate: { verdict: Verdict; fail_on: Severity[] | null; blocking: string[]; errored: string[] };
   summary: { passed: number; failed: number; error: number };

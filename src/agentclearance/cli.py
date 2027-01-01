@@ -3,7 +3,8 @@
 Exit codes for `test` and `ci`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did
 not pass, or for `ci --baseline`, the run regressed), 2 AgentClearance or configuration error.
 `compare` exits 1 on a regression; `report` exits 0 once the reports are written. `dashboard`
-serves the read API until stopped; it exits 2 if the [dashboard] extra is missing.
+serves the read API until stopped; it exits 2 if the [dashboard] extra is missing. `dashboard
+export` writes a static site and exits 0, or 2 if it can't (no UI build, a non-empty folder).
 """
 
 from __future__ import annotations
@@ -368,8 +369,16 @@ def compare(
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
-@app.command()
+dashboard_app = typer.Typer(
+    help="Open the dashboard on your local runs, or export runs as a static site.",
+    invoke_without_command=True,
+)
+app.add_typer(dashboard_app, name="dashboard")
+
+
+@dashboard_app.callback()
 def dashboard(
+    ctx: typer.Context,
     runs_dir: Annotated[Path, typer.Option(help="Where runs are stored.")] = DEFAULT_RUNS_DIR,
     host: Annotated[str, typer.Option(help="Address to listen on. Keep the default unless you mean it.")] = (
         "127.0.0.1"
@@ -377,15 +386,20 @@ def dashboard(
     port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8765,
 ) -> None:
     """Open the dashboard: your local runs in the browser (needs the [dashboard] extra)."""
+    if ctx.invoked_subcommand is not None:
+        ctx.obj = runs_dir  # `dashboard --runs-dir X export` reads runs from X as well
+        return
     try:
         import uvicorn
 
-        from agentclearance.dashboard.api import STATIC_DIR, create_app
-        from agentclearance.dashboard.store import FileRunStore
+        from agentclearance.dashboard.api import create_app
     except ImportError as exc:
         raise _fail(
             RuntimeError("the dashboard needs the [dashboard] extra: pip install 'agentclearance[dashboard]'")
         ) from exc
+    from agentclearance.dashboard import STATIC_DIR
+    from agentclearance.dashboard.store import FileRunStore
+
     if host not in LOOPBACK_HOSTS:
         # No authentication in local mode: anything that can reach this address can read the runs.
         typer.echo(f"warning: listening on {host} exposes your runs, unauthenticated, to others", err=True)
@@ -400,3 +414,31 @@ def dashboard(
         typer.echo(note, err=True)
     typer.echo(f"  API: {base}/api/v1/runs   API docs: {base}/docs   Ctrl+C to stop")
     uvicorn.run(create_app(FileRunStore(runs_dir)), host=host, port=port, log_level="warning")
+
+
+@dashboard_app.command("export")
+def dashboard_export(
+    ctx: typer.Context,
+    out: Annotated[Path, typer.Option("--out", "-o", help="New or empty folder for the site.")],
+    run: Annotated[
+        list[str] | None, typer.Option("--run", "-r", help="Run id to include; repeatable. Default: all.")
+    ] = None,
+    link: Annotated[str | None, typer.Option(help="Link for the demo banner, e.g. the repository.")] = None,
+    built_from: Annotated[
+        str | None, typer.Option(help="Where the runs came from, shown in the banner (e.g. a commit).")
+    ] = None,
+) -> None:
+    """Export runs and the web UI as a static site (the public demo); no server needed to view it."""
+    from agentclearance.dashboard.export import export_site
+    from agentclearance.dashboard.store import FileRunStore
+
+    runs_dir: Path = ctx.obj or DEFAULT_RUNS_DIR
+    try:
+        summary = export_site(FileRunStore(runs_dir), out, run, link=link, built_from=built_from)
+    except Exception as exc:
+        raise _fail(exc) from exc
+    typer.echo(
+        f"exported {summary.runs} run(s), {summary.timelines} trial timeline(s) and "
+        f"{summary.comparisons} comparison(s) to {out.resolve()}"
+    )
+    typer.echo("  anything that serves static files can host it, e.g. GitHub Pages")

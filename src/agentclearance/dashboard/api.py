@@ -1,7 +1,7 @@
 """The dashboard's read API (v1). Needs the optional extra: pip install 'agentclearance[dashboard]'.
 
-Every view is built by the same functions as the CLI and the HTML report (report.build_report,
-compare.compare_runs), so the dashboard can't disagree with them about a run.
+Every view comes from dashboard.views, which uses the same functions as the CLI and the HTML report
+(report.build_report, compare.compare_runs), so the dashboard can't disagree with them about a run.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agentclearance import __version__
-from agentclearance.compare import compare_runs
+from agentclearance.dashboard import STATIC_DIR
 from agentclearance.dashboard.store import (
     EventsUnavailableError,
     InvalidCursorError,
@@ -24,13 +24,10 @@ from agentclearance.dashboard.store import (
     RunPage,
     RunStore,
 )
-from agentclearance.report import build_report
+from agentclearance.dashboard.views import comparison, run_report, trial_events
 
 API_PREFIX = "/api/v1"
 MAX_PAGE = 200
-
-# The built web UI (web/ → npm run build). Absent in a source checkout until it is built.
-STATIC_DIR = Path(__file__).parent / "static"
 
 # Run data is untrusted (tool results carry prompt-injection text by design). The UI renders it as
 # text, and this policy is a second line of defence: only the app's own scripts and styles load, and
@@ -109,10 +106,7 @@ def create_app(store: RunStore, static_dir: Path | None = STATIC_DIR) -> FastAPI
 
         Evidence events are not inlined; `events_available` says whether the timeline endpoint works.
         """
-        report = build_report(store.get_results(run_id))
-        report["run_id"] = run_id  # the id used in URLs, even if an old results.json names it differently
-        report["events_available"] = store.has_events(run_id)
-        return report
+        return run_report(store, run_id)
 
     @app.get(f"{API_PREFIX}/runs/{{run_id}}/events")
     def get_events(
@@ -121,18 +115,12 @@ def create_app(store: RunStore, static_dir: Path | None = STATIC_DIR) -> FastAPI
         trial: Annotated[int | None, Query(ge=1)] = None,
     ) -> dict[str, Any]:
         """Events in recorded order, optionally only one scenario's and one trial's: the timeline."""
-        events = [
-            e
-            for e in store.get_events(run_id)
-            if (scenario is None or e.get("scenario_id") == scenario)
-            and (trial is None or e.get("trial") == trial)
-        ]
-        return {"run_id": run_id, "scenario": scenario, "trial": trial, "events": events}
+        return trial_events(store, run_id, scenario, trial)
 
     @app.get(f"{API_PREFIX}/compare")
     def compare(base: str, head: str) -> dict[str, Any]:
         """The same comparison as `agentclearance compare base head`; `regressed` is true if head is worse."""
-        return compare_runs(store.get_results(base), store.get_results(head))
+        return comparison(store, base, head)
 
     if static_dir is not None and (static_dir / "index.html").is_file():
         # Mounted last, so /api and /docs routes match first. The UI uses hash URLs (#/runs/...),

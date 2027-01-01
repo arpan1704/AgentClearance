@@ -15,6 +15,8 @@ configuration and scenario formats.
   two runs. It uses the same gate rule and comparison as the CLI.
 - A read-only JSON API behind it (`/api/v1`): runs with cursor pagination, a run's report, a trial's
   events and run comparison. The pages are served with a strict Content-Security-Policy.
+- `agentclearance dashboard export --out DIR [--run ID]...`: the dashboard and its data as a static
+  site, hostable anywhere. It needs no extra. A workflow publishes the demo runs with it on GitHub Pages.
 
 ## [0.1.1] - 2027-01-01
 

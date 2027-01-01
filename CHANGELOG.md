@@ -17,6 +17,8 @@ configuration and scenario formats.
   events and run comparison. The pages are served with a strict Content-Security-Policy.
 - `agentclearance dashboard export --out DIR [--run ID]...`: the dashboard and its data as a static
   site, hostable anywhere. It needs no extra. A workflow publishes the demo runs with it on GitHub Pages.
+- A live demo of the dashboard: https://arpan1704.github.io/AgentClearance/ (linked from the README
+  and the package metadata).
 
 ## [0.1.1] - 2027-01-01
 

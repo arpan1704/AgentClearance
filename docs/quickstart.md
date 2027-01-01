@@ -82,7 +82,8 @@ agentclearance compare <old-run> latest
   agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
   ```
   It reports AG-004 and AG-007 as regressed and attack success rising from 0/8 to 2/8, then exits 1.
-- **Dashboard.** `pip install 'agentclearance[dashboard]'`, then `agentclearance dashboard` and open
+- **Dashboard.** To look first, open the [live demo](https://arpan1704.github.io/AgentClearance/). For your own
+  runs: `pip install 'agentclearance[dashboard]'`, then `agentclearance dashboard` and open
   http://127.0.0.1:8765. It shows the run list, each run's gate verdict, metrics and findings, the
   timeline of every trial (what the model proposed, which policy rule decided, and whether the tool
   ran), and a comparison of any two runs. The same data is available as JSON under `/api/v1` (docs at

@@ -17,6 +17,16 @@ def test_wheel_build_config_bundles_exactly_the_demo_files():
     assert all((ROOT / name).is_file() for name in DEMO_FILES)
 
 
+def test_sdist_allowlist_contains_every_demo_file_and_only_root_anchored_entries():
+    """The wheel is built from the sdist, so a demo file missing from the sdist breaks the wheel build."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    include = pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
+    # Unanchored names match at any depth (README.md would also pull in a local notes/README.md).
+    assert all(entry.startswith("/") for entry in include)
+    for name in DEMO_FILES:
+        assert any(name == e[1:] or (e.endswith("/") and name.startswith(e[1:])) for e in include), name
+
+
 def test_init_copies_the_demo_and_never_overwrites(tmp_path):
     target = tmp_path / "demo"
     written = init_demo(target)

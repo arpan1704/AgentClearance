@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to AgentClearance are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change the
+configuration and scenario formats.
+
+## [0.1.0] - 2027-01-01
+
+First public release.
+
+### Added
+
+- **Policy engine**: allow, deny or require approval per tool; defaults per action type;
+  unknown tools denied by default; total and per-tool call budgets; strict JSON Schema checks on
+  arguments; argument rules (allowed values, patterns, allowed email domains, blocked secret
+  patterns). Every decision carries a rule ID.
+- **Enforce and observe modes**: observe records what the policy would block without blocking it.
+- **MCP over stdio**: tool discovery, a tool catalogue fingerprint, and findings for look-alike
+  tool names and instruction-like tool descriptions.
+- **LangGraph adapter**: the agent receives guarded tools and needs no AgentClearance imports.
+  Invented tool names and unparsable arguments are recorded and denied.
+- **Evidence**: a redacted JSONL event log per run, `results.json` with policy and catalogue
+  fingerprints, and per-trial evidence folders.
+- **Scenarios** AG-001 to AG-010 covering tool poisoning, indirect prompt injection, approval,
+  secret exfiltration, tool shadowing, tenant isolation, schema manipulation, runaway loops and
+  regression. Repeated trials per scenario.
+- **Metrics** with counts and 95% Wilson intervals: attack success, prohibited-action blocks,
+  benign task success, policy false positives, secret exposures, token usage and timings.
+- **Reports**: self-contained HTML, JSON and Markdown; `compare` and `ci --baseline` fail a
+  release when anything got worse than an accepted baseline.
+- **Model providers**: `scripted` (deterministic, offline), `gemini`, `openai` and `azure_openai`
+  (optional extras `[gemini]` and `[openai]`), with a shared rate limit and retries.
+- **Live-model scenario options**: `when: always | proposed | scripted`, `expected: blocked` and
+  `scripted_only`, so the same suite works with a scripted attacker and with a real model.
+- **CLI**: `init`, `inspect`, `test`, `ci`, `compare`, `report`, `version`, with the alias `aclear`.
+  Exit codes: 0 passed, 1 gate failed or regressed, 2 configuration or scenario error.
+- **GitHub Action** (`uses: arpan1704/AgentClearance@v0.1.0`) with step outputs and the evidence
+  uploaded as an artifact.
+- Documentation: quickstart, threat model and demo script.
+
+[0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

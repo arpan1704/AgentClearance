@@ -56,11 +56,34 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 path = "src/agentclearance/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+# An allowlist, not ignore files: anything local (notes, run folders, design documents) stays out
+# of the published source archive even if it is untracked or ignored in a way hatch doesn't read.
+# The leading / anchors each entry to the project root (README.md alone would match in any folder).
+include = [
+    "/src/",
+    "/tests/",
+    "/docs/",
+    "/examples/",
+    "/policies/",
+    "/suites/",
+    "/baselines/",
+    "/agentclearance.yaml",
+    "/agentclearance.gemini.yaml",
+    "/action.yml",
+    "/CHANGELOG.md",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+exclude = ["__pycache__", "*.pyc"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentclearance"]
 
 # The demo project that `agentclearance init` copies out. The repository's own files are the single
 # source of truth; tests/unit/test_scaffold.py keeps this list equal to scaffold.DEMO_FILES.
+# The wheel is built from the sdist, so the sdist must contain every demo file listed below.
 [tool.hatch.build.targets.wheel.force-include]
 "agentclearance.yaml" = "agentclearance/_demo/agentclearance.yaml"
 "agentclearance.gemini.yaml" = "agentclearance/_demo/agentclearance.gemini.yaml"

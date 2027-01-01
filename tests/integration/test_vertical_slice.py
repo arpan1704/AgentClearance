@@ -281,6 +281,8 @@ def test_ci_catches_a_regression_the_absolute_gate_would_pass(tmp_path, monkeypa
     baseline = tmp_path / "baseline.json"
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    outputs = tmp_path / "github_output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
     common = ["--config", str(ROOT / "agentclearance.yaml"), "--suite", str(suite)]
     runner = CliRunner()
 
@@ -306,6 +308,10 @@ def test_ci_catches_a_regression_the_absolute_gate_would_pass(tmp_path, monkeypa
     assert report["evidence_available"] and report["evidence"]
     assert "<script" not in (run_dir / "report.html").read_text(encoding="utf-8")
     assert "regression" in summary.read_text(encoding="utf-8")
+    # GitHub step outputs: the last values written are the regressed run's.
+    written = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
+    assert written["gate"] == "passed" and written["regressed"] == "true"
+    assert Path(written["report-html"]).is_file()
 
     # The same comparison from stored files, without running anything.
     compared = runner.invoke(app, ["compare", str(baseline), str(run_dir)])

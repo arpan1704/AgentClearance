@@ -1,6 +1,6 @@
 [project]
 name = "agentclearance"
-version = "0.1.0"
+dynamic = ["version"]  # read from src/agentclearance/__init__.py, the single source
 description = "Release gate for tool-using AI agents: pre-execution policy enforcement, adversarial scenarios and evidence-backed reports."
 readme = "README.md"
 license = "Apache-2.0"
@@ -51,6 +51,9 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 [build-system]
 requires = ["hatchling>=1.27"]  # 1.27+ understands the SPDX license field
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/agentclearance/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agentclearance"]

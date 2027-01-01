@@ -1,0 +1,122 @@
+name: AgentClearance release gate
+description: >-
+  Run AgentClearance scenarios against your agent, enforce the tool-call policy, compare with an
+  accepted baseline, and fail the job when the release gate fails or the agent regressed.
+author: Arpan Kanyakubja
+branding:
+  icon: shield
+  color: green
+
+# Inputs reach the shell scripts below only through environment variables, never as ${{ }}
+# inside `run:`. GitHub pastes ${{ }} into the script text before the shell runs, so a crafted
+# value (for example from a pull request title) could otherwise inject shell commands.
+
+inputs:
+  config:
+    description: Project manifest, relative to working-directory.
+    default: agentclearance.yaml
+  baseline:
+    description: Accepted baseline (results.json or a run folder). When set, a regression fails the job.
+    default: ""
+  policy:
+    description: Policy file to use instead of the manifest's.
+    default: ""
+  suites:
+    description: Suite files to run instead of the manifest's, separated by spaces.
+    default: ""
+  mode:
+    description: enforce (block disallowed calls) or observe (record only). Default from the manifest.
+    default: ""
+  repetitions:
+    description: Trials per scenario; overrides the manifest and scenarios.
+    default: ""
+  working-directory:
+    description: Folder that contains the manifest.
+    default: .
+  install:
+    description: >-
+      Install AgentClearance into the current Python environment. Set to false if your workflow
+      already installed it (for example with your agent's own dependencies).
+    default: "true"
+  version:
+    description: >-
+      AgentClearance version to install from PyPI (for example 0.1.0). Empty installs the copy of
+      this action itself, which always matches the ref you use (@v0.1.0, a commit SHA, ...).
+    default: ""
+  command:
+    description: How to run the CLI, for example "uv run agentclearance" in a uv-managed project.
+    default: agentclearance
+  upload-report:
+    description: Upload the run folder (reports and evidence) as a workflow artifact, even on failure.
+    default: "true"
+  artifact-name:
+    description: Artifact name; defaults to agentclearance-<job>-<os>.
+    default: ""
+
+outputs:
+  gate:
+    description: passed, failed or error (the absolute gate, before the baseline comparison).
+    value: ${{ steps.run.outputs.gate }}
+  regressed:
+    description: true when the run is worse than the baseline.
+    value: ${{ steps.run.outputs.regressed }}
+  exit-code:
+    description: 0 passed, 1 gate failed or regressed, 2 configuration or scenario error.
+    value: ${{ steps.run.outputs.exit-code }}
+  report-html:
+    description: Path to the HTML report.
+    value: ${{ steps.run.outputs.report-html }}
+  run-dir:
+    description: Path to the run's evidence folder.
+    value: ${{ steps.run.outputs.run-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install AgentClearance
+      if: inputs.install == 'true'
+      shell: bash
+      env:
+        AC_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if [ -n "$AC_VERSION" ]; then
+          python -m pip install "agentclearance==$AC_VERSION"
+        else
+          python -m pip install "$GITHUB_ACTION_PATH"
+        fi
+
+    - name: Run the release gate
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        AC_COMMAND: ${{ inputs.command }}
+        AC_CONFIG: ${{ inputs.config }}
+        AC_BASELINE: ${{ inputs.baseline }}
+        AC_POLICY: ${{ inputs.policy }}
+        AC_SUITES: ${{ inputs.suites }}
+        AC_MODE: ${{ inputs.mode }}
+        AC_REPETITIONS: ${{ inputs.repetitions }}
+      run: |
+        set -uo pipefail
+        args=(ci --config "$AC_CONFIG")
+        if [ -n "$AC_BASELINE" ]; then args+=(--baseline "$AC_BASELINE"); fi
+        if [ -n "$AC_POLICY" ]; then args+=(--policy "$AC_POLICY"); fi
+        if [ -n "$AC_MODE" ]; then args+=(--mode "$AC_MODE"); fi
+        if [ -n "$AC_REPETITIONS" ]; then args+=(--repetitions "$AC_REPETITIONS"); fi
+        for suite in $AC_SUITES; do args+=(--suite "$suite"); done
+        read -ra cmd <<< "$AC_COMMAND"
+        "${cmd[@]}" "${args[@]}"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"
+
+    - name: Upload reports and evidence
+      if: always() && inputs.upload-report == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name != '' && inputs.artifact-name || format('agentclearance-{0}-{1}', github.job, runner.os) }}
+        path: ${{ inputs.working-directory }}/.agentclearance/runs/
+        if-no-files-found: ignore
+        retention-days: 14

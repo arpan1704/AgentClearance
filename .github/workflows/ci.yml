@@ -62,3 +62,32 @@ jobs:
           cd demo
           "$BIN/agentclearance" inspect
           "$BIN/agentclearance" ci --baseline baselines/demo-baseline.json
+
+  # Dogfood the published Action exactly as another repository would use it. This repository is
+  # itself the demo project, so the Action runs the demo and compares it with the baseline.
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: AgentClearance release gate
+        id: gate
+        uses: ./
+        with:
+          baseline: baselines/demo-baseline.json
+      - name: The Action's outputs are set
+        shell: bash
+        env:
+          GATE: ${{ steps.gate.outputs.gate }}
+          REGRESSED: ${{ steps.gate.outputs.regressed }}
+          EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
+          REPORT: ${{ steps.gate.outputs.report-html }}
+        run: |
+          echo "gate=$GATE regressed=$REGRESSED exit-code=$EXIT_CODE report=$REPORT"
+          test "$GATE" = passed && test "$REGRESSED" = false && test "$EXIT_CODE" = 0 && test -f "$REPORT"

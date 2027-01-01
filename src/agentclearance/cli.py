@@ -182,15 +182,18 @@ def _print_run(run: RunResult) -> None:
     typer.echo(f"evidence: {run.run_dir}")
 
 
-def _gate_exit_code(run: RunResult, cfg: ProjectConfig) -> int:
+def _gate_exit_code_quiet(run: RunResult, cfg: ProjectConfig) -> int:
+    """The absolute gate's exit code (0 passed, 1 failed, 2 error), without printing."""
     if run.has_errors:
-        typer.echo("release gate: ERROR (a scenario could not be evaluated)")
         return 2
-    if not run.gate_passed(cfg.evaluation.fail_on):
-        typer.echo("release gate: FAILED")
-        return 1
-    typer.echo("release gate: passed")
-    return 0
+    return 0 if run.gate_passed(cfg.evaluation.fail_on) else 1
+
+
+def _gate_exit_code(run: RunResult, cfg: ProjectConfig) -> int:
+    code = _gate_exit_code_quiet(run, cfg)
+    messages = {0: "passed", 1: "FAILED", 2: "ERROR (a scenario could not be evaluated)"}
+    typer.echo(f"release gate: {messages[code]}")
+    return code
 
 
 def _print_comparison(comp: dict) -> None:
@@ -276,6 +279,18 @@ def ci(
             typer.echo(f"baseline saved: {save_baseline}")
         else:
             typer.echo("baseline NOT saved: only a passing run can become the baseline")
+    if output_file := os.environ.get("GITHUB_OUTPUT"):
+        # Step outputs, so a workflow can act on the verdict or attach the report in later steps.
+        gate = {0: "passed", 1: "failed"}.get(_gate_exit_code_quiet(run, cfg), "error")
+        values = {
+            "gate": gate,
+            "regressed": str(bool(comparison and comparison["regressed"])).lower(),
+            "run-dir": str(run.run_dir),
+            "report-html": str(paths["html"]),
+            "report-md": str(paths["md"]),
+        }
+        with open(output_file, "a", encoding="utf-8") as fh:
+            fh.writelines(f"{key}={value}\n" for key, value in values.items())
     raise typer.Exit(code)
 
 

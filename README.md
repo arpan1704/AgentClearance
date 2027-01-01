@@ -8,7 +8,7 @@ A release gate for tool-using AI agents. AgentClearance runs repeatable scenario
 checks every tool call against a policy **before the tool executes**, and records evidence you can
 use to block a release in CI.
 
-> Status: alpha (v0.1.0). Not a security certification: passing a finite
+> Status: alpha (v0.1.1). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).
 
 ## What works today
@@ -97,7 +97,7 @@ the Markdown summary to the GitHub Actions job summary when it runs in Actions.
   with:
     python-version: "3.12"
 - run: pip install -r requirements.txt      # your agent's dependencies
-- uses: arpan1704/AgentClearance@v0.1.0
+- uses: arpan1704/AgentClearance@v0.1.1
   with:
     baseline: baselines/accepted.json       # optional: fail on any regression
 ```
@@ -204,7 +204,7 @@ tests/               unit and end-to-end tests
 2. **Weeks 3-4**: argument schema checks, policy v2, AG-003 to AG-010, repeated trials, metrics,
    reports and regression checks (done); live Gemini provider and first live run (done).
 3. **Week 5**: open-source release: `init`, packaging, GitHub Action, release workflow, docs (done);
-   first PyPI release, v0.1.0 (this release); demo video (later).
+   first PyPI release, v0.1.0 (done), and v0.1.1 with a starter template (done); demo video (later).
 4. **Weeks 6-7**: hosted dashboard.
 5. **Week 8**: public cross-model benchmark.
 

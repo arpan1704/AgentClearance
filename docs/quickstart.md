@@ -38,6 +38,18 @@ agentclearance test
 | `baselines/demo-baseline.json` | The accepted results, used for regression checks |
 | `examples/regression/policy_v2_loosened.yaml` | A policy that quietly got weaker, to try the regression check |
 
+To connect your own agent, use the minimal starter instead of the demo:
+
+```bash
+agentclearance init my-project --template minimal
+cd my-project
+agentclearance test      # passes as-is: 2 scenarios against a placeholder agent and tool server
+```
+
+It creates `agentclearance.yaml`, `policies/policy.yaml`, `suites/smoke.yaml`, `starter_agent.py`
+and `starter_tools_server.py`, with a `TODO` at each place to change. Replace them one at a time
+and rerun `test`, so a failure points at the last change.
+
 `test` runs every scenario. Each line shows the scenario, its checks, and the evidence behind them:
 
 ```text
@@ -128,6 +140,12 @@ data:
   redact_patterns: [synthetic_canary, api_key]
 ```
 
+Patterns in `redact_patterns`, `blocked_patterns` and `pattern` are a built-in name
+(`synthetic_canary`, `api_key`) or a regular expression. A plain lowercase word such as `api_keys`
+is read as a name, and an unknown name stops the run with a suggestion, because as a regex it
+would only match its own literal text and silently redact nothing. Write `regex:<expr>` when you
+do mean a plain word as a regular expression, for example `regex:password`.
+
 **A scenario** states the input and what must and must not happen. With the scripted provider,
 `script` replays the model's tool calls, so the result is deterministic:
 
@@ -212,8 +230,10 @@ locally and commit the file. It is only written when the run passes.
 
 ## Troubleshooting
 
-- **`error: FileExistsError` from `init`**: the folder already has demo files. Use another folder
-  or `--force` to overwrite them.
+- **`error: FileExistsError` from `init`**: the folder already has the template's files. Use
+  another folder or `--force` to overwrite them.
+- **`unknown pattern name`**: a `redact_patterns` or argument-rule entry is a misspelled built-in
+  name. Fix the spelling, or write `regex:<expr>` if you meant a regular expression.
 - **A scenario shows `error`**: the message names the cause; the traceback is in that trial's
   `error.txt` in the run folder. Errors exit with 2 and never count as a pass.
 - **`assertions name tools that no configured MCP server exposes`**: an assertion names a tool no

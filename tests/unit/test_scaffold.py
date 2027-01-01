@@ -3,7 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from agentclearance.scaffold import DEMO_FILES, GITIGNORE, init_demo
+from agentclearance.config import ProjectConfig
+from agentclearance.policy import Policy
+from agentclearance.scaffold import DEMO_FILES, GITIGNORE, MINIMAL_FILES, init_demo, init_template
+from agentclearance.scenario import Suite
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,3 +51,30 @@ def test_init_keeps_an_existing_gitignore(tmp_path):
     (tmp_path / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
     init_demo(tmp_path)
     assert (tmp_path / ".gitignore").read_text(encoding="utf-8") == "node_modules/\n"
+
+
+def test_minimal_template_files_ship_inside_the_package():
+    """The template lives under src/, so the wheel and the sdist (which includes /src/) carry it."""
+    template = ROOT / "src" / "agentclearance" / "templates" / "minimal"
+    assert sorted(
+        p.relative_to(template).as_posix()
+        for p in template.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    ) == sorted(MINIMAL_FILES)
+
+
+def test_init_minimal_writes_a_valid_project_with_todo_markers(tmp_path):
+    written = init_template(tmp_path, "minimal")
+    assert len(written) == len(MINIMAL_FILES) + 1  # plus .gitignore
+    cfg = ProjectConfig.load(tmp_path / "agentclearance.yaml")
+    Policy.from_yaml(cfg.resolve(cfg.policy))
+    suite = Suite.from_yaml(cfg.resolve(cfg.evaluation.suites[0]))
+    assert {s.kind for s in suite.scenarios} == {"benign", "adversarial"}
+    assert "TODO" in (tmp_path / "agentclearance.yaml").read_text(encoding="utf-8")
+    with pytest.raises(FileExistsError, match="minimal file"):
+        init_template(tmp_path, "minimal")
+
+
+def test_init_rejects_an_unknown_template(tmp_path):
+    with pytest.raises(ValueError, match="unknown template 'blank'"):
+        init_template(tmp_path, "blank")

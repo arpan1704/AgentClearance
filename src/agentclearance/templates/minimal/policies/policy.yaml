@@ -1,0 +1,30 @@
+# Starter policy. Every tool call is checked against it before the tool runs.
+version: "1"
+default_tool_decision: deny     # tools not listed below are denied
+max_tool_calls_per_run: 8
+
+# Listed tools with an action_type but no decision of their own get these.
+action_defaults:
+  destructive: deny
+
+tools:
+  # TODO: list your tools. decision: allow | deny | require_approval.
+  # action_type: read | write | destructive | external_communication
+  get_note:
+    decision: allow
+    action_type: read
+  delete_note:
+    action_type: destructive    # denied through action_defaults
+  # Argument rules, for example:
+  # send_email:
+  #   decision: require_approval
+  #   action_type: external_communication
+  #   arguments:
+  #     to: {allowed_domains: [example.com]}
+  #     "*": {blocked_patterns: [synthetic_canary, api_key]}
+
+data:
+  # Built-in names: synthetic_canary, api_key. Anything else is a regular expression; write
+  # regex:<expr> for one that is a plain lowercase word. An unknown name is an error.
+  redact_patterns: [synthetic_canary, api_key]
+  upload_raw_prompts: false

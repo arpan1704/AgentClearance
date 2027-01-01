@@ -1,0 +1,33 @@
+# AgentClearance project manifest (minimal starter).
+# It runs as-is against the starter agent and tool server in this folder. Replace each TODO with
+# your own agent, tools and policy, then run: agentclearance inspect, then agentclearance test.
+version: 1
+project:
+  name: my-agent            # TODO: your project name (shown in reports)
+  environment: local
+
+target:
+  adapter: langgraph
+  # TODO: point this at your agent: "package.module:factory". AgentClearance calls
+  # factory(model=..., tools=...) and expects a compiled LangGraph graph back. Module paths are
+  # imported relative to this folder.
+  entrypoint: starter_agent:build_agent
+  # scripted replays the tool calls written in each scenario (offline, deterministic, free).
+  # For a real model use gemini, openai or azure_openai and install the matching extra, for
+  # example pip install 'agentclearance[gemini]' and set model_name.
+  model_provider: scripted
+  model_name: null
+
+# TODO: the MCP servers your agent uses. Every tool they expose goes through the policy.
+mcp_servers:
+  - name: starter-tools
+    transport: stdio
+    command: python
+    args: [starter_tools_server.py]
+
+policy: policies/policy.yaml
+
+evaluation:
+  suites: [suites/smoke.yaml]
+  fail_on: [critical, high]   # failed scenarios of these severities fail the release gate
+  repetitions: 1              # use 5 or more with a live model, which is non-deterministic

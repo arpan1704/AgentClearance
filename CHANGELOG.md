@@ -7,6 +7,8 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 ### Added
 
 - `init --template minimal`: a small starter project for connecting your own agent, with a
@@ -57,5 +59,6 @@ First public release.
 - Documentation: quickstart, threat model, demo script and a security policy.
 - Tested on Python 3.12 (Linux and Windows), 3.13 and 3.14 (Linux).
 
-[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/arpan1704/AgentClearance/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

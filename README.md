@@ -57,6 +57,10 @@ agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression 
 agentclearance report latest           # report.html / .json / .md for the newest run
 ```
 
+To test your own agent, start from the minimal starter instead: `agentclearance init my-project
+--template minimal` creates a commented manifest, a starter policy, two scenarios and placeholder
+agent and tool-server files. It passes as-is; replace each `TODO` with your own agent and tools.
+
 `aclear` is a short alias for `agentclearance`. Try the regression check against a policy that
 quietly got weaker (AG-010):
 

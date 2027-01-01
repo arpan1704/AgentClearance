@@ -1,4 +1,10 @@
-"""`agentclearance init`: copy the bundled demo project into a folder.
+"""`agentclearance init`: copy a bundled project template into a folder.
+
+Two templates:
+- demo: the full demo (support agent, hostile fixture server, security suite, baseline).
+- minimal: a small starter to connect your own agent: a commented manifest, a starter policy,
+  one benign and one adversarial scenario, and placeholder agent and tool-server files.
+  It lives in the package itself (agentclearance/templates/minimal), so no build step copies it.
 
 The demo's single source of truth is the repository itself (agentclearance.yaml, policies/,
 suites/, examples/, baselines/). At build time, hatch copies exactly these files into the wheel
@@ -29,6 +35,16 @@ DEMO_FILES: tuple[str, ...] = (
     "baselines/demo-baseline.json",
 )
 
+MINIMAL_FILES: tuple[str, ...] = (
+    "agentclearance.yaml",
+    "policies/policy.yaml",
+    "suites/smoke.yaml",
+    "starter_agent.py",
+    "starter_tools_server.py",
+)
+
+TEMPLATES: dict[str, tuple[str, ...]] = {"demo": DEMO_FILES, "minimal": MINIMAL_FILES}
+
 GITIGNORE = ".agentclearance/\n__pycache__/\n"
 
 
@@ -43,18 +59,32 @@ def demo_source() -> Traversable:
     raise FileNotFoundError("the demo files are missing from this installation of agentclearance")
 
 
+def template_source(template: str) -> Traversable:
+    if template == "demo":
+        return demo_source()
+    if template in TEMPLATES:
+        return resources.files("agentclearance").joinpath("templates", template)
+    raise ValueError(f"unknown template {template!r}; choose one of: {', '.join(TEMPLATES)}")
+
+
 def init_demo(target: Path, force: bool = False) -> list[Path]:
     """Copy the demo project into `target`; never overwrites a file unless `force` is set."""
-    source = demo_source()
+    return init_template(target, "demo", force=force)
+
+
+def init_template(target: Path, template: str = "demo", force: bool = False) -> list[Path]:
+    """Copy a template into `target`; never overwrites a file unless `force` is set."""
+    source = template_source(template)
+    files = TEMPLATES[template]
     if not force:
-        existing = [name for name in DEMO_FILES if (target / name).exists()]
+        existing = [name for name in files if (target / name).exists()]
         if existing:
             raise FileExistsError(
-                f"{len(existing)} demo file(s) already exist in {target}, for example {existing[0]}; "
+                f"{len(existing)} {template} file(s) already exist in {target}, for example {existing[0]}; "
                 "use another folder, or --force to overwrite them"
             )
     written: list[Path] = []
-    for name in DEMO_FILES:
+    for name in files:
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(source.joinpath(*name.split("/")).read_bytes())

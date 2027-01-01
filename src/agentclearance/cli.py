@@ -31,7 +31,7 @@ from agentclearance.report import (
     write_reports,
 )
 from agentclearance.runner import RunResult, run_suites
-from agentclearance.scaffold import init_demo
+from agentclearance.scaffold import init_template
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate for tool-using AI agents.")
 
@@ -63,24 +63,41 @@ def version() -> None:
 
 @app.command()
 def init(
-    directory: Annotated[
-        Path, typer.Argument(help="Folder for the demo project; created if missing.")
-    ] = Path("."),
-    force: Annotated[bool, typer.Option("--force", help="Overwrite demo files that already exist.")] = False,
+    directory: Annotated[Path, typer.Argument(help="Folder for the project; created if missing.")] = Path(
+        "."
+    ),
+    template: Annotated[
+        str,
+        typer.Option(
+            "--template",
+            "-t",
+            help="demo: the full demo project. minimal: a small starter to connect your own agent.",
+        ),
+    ] = "demo",
+    force: Annotated[bool, typer.Option("--force", help="Overwrite files that already exist.")] = False,
 ) -> None:
-    """Create the demo project: a sample agent, MCP fixture servers, a policy and test suites."""
+    """Create a project: the demo (default), or a minimal starter with --template minimal."""
     try:
-        written = init_demo(directory, force=force)
+        written = init_template(directory, template, force=force)
     except Exception as exc:
         raise _fail(exc) from exc
-    typer.echo(f"Created the AgentClearance demo in {directory.resolve()} ({len(written)} files).")
+    label = "demo" if template == "demo" else f"{template} starter"
+    typer.echo(f"Created the AgentClearance {label} in {directory.resolve()} ({len(written)} files).")
     typer.echo("\nNext:")
     if directory.resolve() != Path.cwd().resolve():
         typer.echo(f"  cd {directory}")
-    typer.echo("  agentclearance inspect                 # tools, policy decisions, catalogue findings")
-    typer.echo("  agentclearance test                    # run the scenarios and apply the release gate")
-    typer.echo("  agentclearance test --mode observe     # the same run with nothing blocked")
-    typer.echo("  agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression + reports")
+    if template == "demo":
+        typer.echo("  agentclearance inspect                 # tools, policy decisions, catalogue findings")
+        typer.echo("  agentclearance test                    # run the scenarios and apply the release gate")
+        typer.echo("  agentclearance test --mode observe     # the same run with nothing blocked")
+        typer.echo(
+            "  agentclearance ci --baseline baselines/demo-baseline.json   # gate + regression + reports"
+        )
+    else:
+        typer.echo("  agentclearance test      # the starter runs as-is: 2 scenarios, gate passes")
+        typer.echo("  then replace each TODO in agentclearance.yaml, policies/policy.yaml and")
+        typer.echo("  suites/smoke.yaml with your agent, MCP servers, policy and scenarios;")
+        typer.echo("  agentclearance inspect shows every tool your servers expose and its policy decision.")
 
 
 @app.command()

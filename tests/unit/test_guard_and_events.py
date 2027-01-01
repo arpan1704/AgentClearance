@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from agentclearance.events import REDACTED, DecisionRef, EventRecorder, Redactor
 from agentclearance.guard import ToolExecution, ToolGuard
 from agentclearance.policy import Policy, PolicyEngine
@@ -82,6 +84,12 @@ def test_redactor_handles_nested_values_and_bearer_tokens():
     r = Redactor(["synthetic_canary", "api_key"])
     out = r.redact({"a": [CANARY, {"h": "Bearer abcdefghijklmnop1234"}], "n": 3})
     assert out == {"a": [REDACTED, {"h": REDACTED}], "n": 3}
+
+
+def test_redactor_rejects_unknown_names_and_accepts_the_regex_prefix():
+    with pytest.raises(ValueError, match="unknown pattern name 'api_keys'"):
+        Redactor(["api_keys"])
+    assert Redactor(["regex:secret"]).redact("my secret value") == f"my {REDACTED} value"
 
 
 def test_decision_reasons_are_redacted(tmp_path):

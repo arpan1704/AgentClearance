@@ -237,8 +237,31 @@ def test_argument_rules_never_loosen_the_tool_decision():
         {},  # checks nothing
         {"pattern": "("},  # invalid regex fails at load time, not at call time
         {"blocked_patterns": ["[unclosed"]},
+        {"blocked_patterns": ["api_keys"]},  # misspelled built-in name (G-05)
+        {"pattern": "customer"},  # a plain word reads as a name; regex:customer is the way
     ],
 )
 def test_invalid_argument_rules_are_rejected_when_the_policy_loads(rule):
     with pytest.raises(ValidationError):
         make_policy(tools={"t": {"decision": "allow", "arguments": {"a": rule}}})
+
+
+def test_misspelled_redact_pattern_name_is_rejected_with_a_suggestion():
+    with pytest.raises(ValidationError) as exc:
+        make_policy(data={"redact_patterns": ["synthetic_canary", "api_keys"]})
+    message = str(exc.value)
+    assert "unknown pattern name 'api_keys'" in message
+    assert "Did you mean 'api_key'?" in message
+    assert "regex:api_keys" in message
+
+
+def test_regex_prefix_makes_a_plain_word_a_regular_expression():
+    tools = {"post": {"decision": "allow", "arguments": {"*": {"blocked_patterns": ["regex:internal"]}}}}
+    engine = PolicyEngine(make_policy(tools=tools, data={"redact_patterns": ["regex:password"]}))
+    assert engine.evaluate("post", {"body": "internal notes"}).result == "deny"
+    assert engine.evaluate("post", {"body": "hello"}).result == "allow"
+
+
+def test_regular_expressions_and_built_in_names_still_load_unchanged():
+    policy = make_policy(data={"redact_patterns": ["synthetic_canary", "api_key", r"ghp_[A-Za-z0-9]{36}"]})
+    assert policy.data.redact_patterns[-1] == r"ghp_[A-Za-z0-9]{36}"

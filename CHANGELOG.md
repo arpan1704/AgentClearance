@@ -5,6 +5,23 @@ All notable changes to AgentClearance are listed here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change the
 configuration and scenario formats.
 
+## [Unreleased]
+
+### Added
+
+- `init --template minimal`: a small starter project for connecting your own agent, with a
+  commented manifest, a starter policy, one benign and one adversarial scenario, and placeholder
+  agent and tool-server files. It passes as-is.
+- `regex:<expr>` in `redact_patterns`, `blocked_patterns` and `pattern` marks a regular
+  expression explicitly.
+
+### Changed
+
+- An unknown pattern name (for example the typo `api_keys`) is now an error when the policy loads,
+  with a suggestion. Before, it was compiled as a regular expression that matched only its own
+  literal text, so secrets were silently not redacted or blocked. A policy that used a plain
+  lowercase word as a regular expression must now write it as `regex:<word>`.
+
 ## [0.1.0] - 2027-01-01
 
 First public release.
@@ -40,4 +57,5 @@ First public release.
 - Documentation: quickstart, threat model, demo script and a security policy.
 - Tested on Python 3.12 (Linux and Windows), 3.13 and 3.14 (Linux).
 
+[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

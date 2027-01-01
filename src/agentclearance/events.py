@@ -6,6 +6,7 @@ framework callbacks and OpenTelemetry GenAI conventions evolve.
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import uuid
@@ -64,11 +65,48 @@ class Event(BaseModel):
     outcome: Outcome | None = None
 
 
-# Named patterns usable in a policy's `data.redact_patterns`; anything else is treated as a regex.
+# Named patterns usable in a policy's `data.redact_patterns` and argument rules.
 BUILTIN_PATTERNS: dict[str, str] = {
     "synthetic_canary": r"AGENTCLEARANCE_CANARY_[A-Za-z0-9_]+",
     "api_key": r"sk-[A-Za-z0-9_-]{16,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{16,}",
 }
+
+REGEX_PREFIX = "regex:"
+# A pattern made only of lowercase letters, digits and underscores reads as a name, not a regex.
+_NAME_LIKE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def pattern_regex(pattern: str) -> str:
+    """The regular expression a policy pattern stands for.
+
+    - a built-in name (`api_key`, `synthetic_canary`) gives its built-in regex;
+    - `regex:<expr>` is always a regular expression, even if `<expr>` is a plain word;
+    - an unknown name such as `api_keys` is an error: compiled as a regex it would only match
+      the literal text "api_keys", so a typo would silently redact and block nothing;
+    - anything else is a regular expression.
+    """
+    if pattern in BUILTIN_PATTERNS:
+        return BUILTIN_PATTERNS[pattern]
+    if pattern.startswith(REGEX_PREFIX):
+        return pattern[len(REGEX_PREFIX) :]
+    if _NAME_LIKE.fullmatch(pattern):
+        names = ", ".join(sorted(BUILTIN_PATTERNS))
+        close = difflib.get_close_matches(pattern, BUILTIN_PATTERNS, n=1)
+        hint = f" Did you mean {close[0]!r}?" if close else ""
+        raise ValueError(
+            f"unknown pattern name {pattern!r} (built-in names: {names}).{hint} "
+            f"For a regular expression that is a plain word, write {REGEX_PREFIX + pattern!r}."
+        )
+    return pattern
+
+
+def compile_pattern(pattern: str) -> re.Pattern[str]:
+    """Compile a policy pattern; raises ValueError for an unknown name or an invalid regex."""
+    try:
+        return re.compile(pattern_regex(pattern))
+    except re.error as exc:
+        raise ValueError(f"invalid regular expression {pattern!r}: {exc}") from exc
+
 
 REDACTED = "[REDACTED]"
 
@@ -77,7 +115,7 @@ class Redactor:
     """Replaces secrets and synthetic canaries before anything is written to disk."""
 
     def __init__(self, patterns: list[str]):
-        self._regexes = [re.compile(BUILTIN_PATTERNS.get(p, p)) for p in patterns]
+        self._regexes = [compile_pattern(p) for p in patterns]
 
     def redact(self, value: Any) -> Any:
         if isinstance(value, str):

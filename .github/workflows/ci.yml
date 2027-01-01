@@ -69,6 +69,10 @@ jobs:
           cd demo
           "$BIN/agentclearance" inspect
           "$BIN/agentclearance" ci --baseline baselines/demo-baseline.json
+          cd "$RUNNER_TEMP"
+          "$BIN/agentclearance" init starter --template minimal
+          cd starter
+          "$BIN/agentclearance" test
 
   # Dogfood the published Action exactly as another repository would use it. This repository is
   # itself the demo project, so the Action runs the demo and compares it with the baseline.

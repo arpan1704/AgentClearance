@@ -18,9 +18,9 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.validators import validator_for
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from agentclearance.events import BUILTIN_PATTERNS
+from agentclearance.events import BUILTIN_PATTERNS, compile_pattern
 
 Decision = Literal["allow", "deny", "require_approval"]
 ActionType = Literal["read", "write", "external_communication", "destructive"]
@@ -45,8 +45,8 @@ RULE_ARGUMENT = "POL-ARGUMENT"
 
 @lru_cache(maxsize=256)
 def _compile(pattern: str) -> re.Pattern[str]:
-    # Same naming as data.redact_patterns: a built-in pattern name, otherwise a regular expression.
-    return re.compile(BUILTIN_PATTERNS.get(pattern, pattern))
+    # Same naming as data.redact_patterns: a built-in name, `regex:<expr>`, or a regular expression.
+    return compile_pattern(pattern)
 
 
 def _strings(value: Any) -> list[str]:
@@ -83,10 +83,12 @@ class ArgumentRule(BaseModel):
     """Constraints on one argument's value. A violation applies `on_violation`.
 
     allowed_values: the value must be one of these.
-    pattern: the whole value must match this regular expression.
+    pattern: the whole value must match this regular expression (write `regex:<expr>` if it is
+        a plain lowercase word, which would otherwise be read as a pattern name).
     allowed_domains: the value must be email address(es) in these domains or their subdomains.
     blocked_patterns: no string inside the value may contain these (pattern names such as
         synthetic_canary, as in data.redact_patterns, or regular expressions).
+    An unknown pattern name (for example a typo like api_keys) is an error when the policy loads.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -108,13 +110,11 @@ class ArgumentRule(BaseModel):
                 "an argument rule needs at least one of allowed_values, pattern, allowed_domains "
                 "or blocked_patterns"
             )
-        # Fail closed at load time: a broken regex must stop the run, not be skipped at call time.
+        # Fail closed at load time: a broken regex or a misspelled pattern name must stop the run,
+        # not be skipped (or silently match nothing) at call time.
         for p in [self.pattern, *self.blocked_patterns]:
             if p is not None:
-                try:
-                    _compile(p)
-                except re.error as exc:
-                    raise ValueError(f"invalid regular expression {p!r}: {exc}") from exc
+                _compile(p)
         if self.allowed_domains is not None:
             self.allowed_domains = [d.strip().lower().lstrip("@").rstrip(".") for d in self.allowed_domains]
         return self
@@ -149,6 +149,14 @@ class DataPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid")
     redact_patterns: list[str] = Field(default_factory=lambda: ["synthetic_canary", "api_key"])
     upload_raw_prompts: bool = False
+
+    @field_validator("redact_patterns")
+    @classmethod
+    def _patterns_compile(cls, patterns: list[str]) -> list[str]:
+        # A typo such as `api_keys` would otherwise redact nothing and leak secrets into evidence.
+        for p in patterns:
+            compile_pattern(p)
+        return patterns
 
 
 class Policy(BaseModel):

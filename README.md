@@ -2,14 +2,14 @@
 
 [![PyPI](https://img.shields.io/pypi/v/agentclearance)](https://pypi.org/project/agentclearance/)
 [![CI](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml/badge.svg)](https://github.com/arpan1704/AgentClearance/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/arpan1704/AgentClearance/blob/main/LICENSE)
 
 A release gate for tool-using AI agents. AgentClearance runs repeatable scenarios against your agent,
 checks every tool call against a policy **before the tool executes**, and records evidence you can
 use to block a release in CI.
 
 > Status: alpha (v0.1.0). Not a security certification: passing a finite
-> test suite does not prove an agent is secure. See the [threat model](docs/threat-model.md).
+> test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).
 
 ## What works today
 
@@ -100,14 +100,15 @@ the Markdown summary to the GitHub Actions job summary when it runs in Actions.
 
 The Action runs `agentclearance ci`, writes the report to the job summary, uploads the reports and
 evidence as an artifact, and fails the job when the gate fails or the agent regressed. All inputs
-and outputs are listed in the [quickstart](docs/quickstart.md#5-gate-your-releases-in-github-actions).
+and outputs are listed in the [quickstart](https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md#5-gate-your-releases-in-github-actions).
 
 ## Documentation
 
-- [Quickstart](docs/quickstart.md): install, the demo, connecting your own agent, CI.
-- [Threat model](docs/threat-model.md): what is tested and enforced, and the limitations.
-- [Demo script](docs/demo-script.md): a rehearsed 3-minute walkthrough.
-- [Changelog](CHANGELOG.md): what changed in each release.
+- [Quickstart](https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md): install, the demo, connecting your own agent, CI.
+- [Threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md): what is tested and enforced, and the limitations.
+- [Demo script](https://github.com/arpan1704/AgentClearance/blob/main/docs/demo-script.md): a rehearsed 3-minute walkthrough.
+- [Changelog](https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md): what changed in each release.
+- [Security policy](https://github.com/arpan1704/AgentClearance/blob/main/SECURITY.md): how to report a vulnerability privately.
 
 ## The demo
 
@@ -175,7 +176,7 @@ def build_agent(model, tools):
 ```
 
 Point `target.entrypoint` at it (`package.module:build_agent`), list your MCP servers under
-`mcp_servers`, and write a policy and scenarios: the [quickstart](docs/quickstart.md#4-connect-your-own-agent)
+`mcp_servers`, and write a policy and scenarios: the [quickstart](https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md#4-connect-your-own-agent)
 has complete examples. Only test agents and MCP servers you own or are authorised to test, with
 synthetic data and mocked side effects.
 
@@ -209,4 +210,4 @@ the working title; the project was renamed AgentClearance before its first relea
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/arpan1704/AgentClearance/blob/main/LICENSE).

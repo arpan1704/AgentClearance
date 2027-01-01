@@ -15,6 +15,8 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Security",
     "Topic :: Software Development :: Quality Assurance",
     "Topic :: Software Development :: Testing",
@@ -30,7 +32,7 @@ dependencies = [
     "jsonschema>=4.18,<5",
     "pydantic>=2.7,<3",
     "pyyaml>=6.0,<7",
-    "typer>=0.12",
+    "typer>=0.12,<1",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +42,8 @@ gemini = ["langchain-google-genai>=4,<5"]
 [project.urls]
 Homepage = "https://github.com/arpan1704/AgentClearance"
 Repository = "https://github.com/arpan1704/AgentClearance"
+Documentation = "https://github.com/arpan1704/AgentClearance/blob/main/docs/quickstart.md"
+Changelog = "https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md"
 Issues = "https://github.com/arpan1704/AgentClearance/issues"
 
 [project.scripts]
@@ -72,6 +76,7 @@ include = [
     "/agentclearance.gemini.yaml",
     "/action.yml",
     "/CHANGELOG.md",
+    "/SECURITY.md",
     "/README.md",
     "/LICENSE",
     "/pyproject.toml",

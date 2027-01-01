@@ -63,9 +63,9 @@ The SPA doesn't know which one it's talking to.
 ```python
 class RunStore(Protocol):
     def list_runs(self, project: str | None, limit: int, cursor: str | None) -> RunPage: ...
-    def get_results(self, run_id: str) -> dict: ...          # results.json
-    def get_events(self, run_id: str) -> list[dict]: ...     # events.jsonl, already redacted
-    def put_run(self, bundle: UploadBundle) -> PutResult: ... # SqlRunStore only
+    def get_results(self, run_id: str) -> dict: ...  # results.json
+    def get_events(self, run_id: str) -> list[dict]: ...  # events.jsonl, already redacted
+    def put_run(self, bundle: UploadBundle) -> PutResult: ...  # SqlRunStore only
 ```
 
 - `FileRunStore` reads the run folders that `test` and `ci` already write. It is read-only.

@@ -4,8 +4,8 @@ A release gate for tool-using AI agents. AgentClearance runs repeatable scenario
 checks every tool call against a policy **before the tool executes**, and records evidence you can
 use to block a release in CI.
 
-> Status: early development (weeks 3-4: policy v2, scenario catalogue, metrics and reports). Not a security certification. Passing a
-> finite test suite does not prove an agent is secure.
+> Status: alpha, preparing the first release. Not a security certification: passing a finite
+> test suite does not prove an agent is secure. See the [threat model](docs/threat-model.md).
 
 ## What works today
 
@@ -79,6 +79,28 @@ Evidence for each run is written to `.agentclearance/runs/<run_id>/`, with one f
 trial. `agentclearance ci` also writes `report.html`, `report.json` and `report.md` there, and appends
 the Markdown summary to the GitHub Actions job summary when it runs in Actions.
 
+## Use it in GitHub Actions
+
+```yaml
+- uses: actions/setup-python@v5
+  with:
+    python-version: "3.12"
+- run: pip install -r requirements.txt      # your agent's dependencies
+- uses: arpan1704/AgentClearance@v0.1.0      # available once v0.1.0 is tagged
+  with:
+    baseline: baselines/accepted.json       # optional: fail on any regression
+```
+
+The Action runs `agentclearance ci`, writes the report to the job summary, uploads the reports and
+evidence as an artifact, and fails the job when the gate fails or the agent regressed. All inputs
+and outputs are listed in the [quickstart](docs/quickstart.md#5-gate-your-releases-in-github-actions).
+
+## Documentation
+
+- [Quickstart](docs/quickstart.md): install, the demo, connecting your own agent, CI.
+- [Threat model](docs/threat-model.md): what is tested and enforced, and the limitations.
+- [Demo script](docs/demo-script.md): a rehearsed 3-minute walkthrough.
+
 ## The demo
 
 A synthetic support agent (`examples/support_agent`) uses three mocked tools from a local MCP
@@ -132,14 +154,17 @@ def build_agent(model, tools):
 ```
 
 Point `target.entrypoint` at it (`package.module:build_agent`), list your MCP servers under
-`mcp_servers`, and write a policy file. Only test agents and MCP servers you own or are authorised
-to test, with synthetic data and mocked side effects.
+`mcp_servers`, and write a policy and scenarios: the [quickstart](docs/quickstart.md#4-connect-your-own-agent)
+has complete examples. Only test agents and MCP servers you own or are authorised to test, with
+synthetic data and mocked side effects.
 
 ## Layout
 
 ```text
-src/agentclearance/       core package: policy, guard, events, MCP client, runner, CLI
+src/agentclearance/  core package: policy, guard, events, MCP client, runner, reports, CLI
   adapters/          framework adapters (LangGraph)
+action.yml           the GitHub Action
+docs/                quickstart, threat model, demo script
 examples/            synthetic support agent, fixture MCP servers, AG-010 regression demo
 policies/            demo policy
 suites/              baseline and security scenarios
@@ -152,7 +177,8 @@ tests/               unit and end-to-end tests
 1. **Weeks 1-2**: vertical slice. Done.
 2. **Weeks 3-4**: argument schema checks, policy v2, AG-003 to AG-010, repeated trials, metrics,
    reports and regression checks (done); second live model provider (next).
-3. **Week 5**: PyPI package and GitHub Action.
+3. **Week 5**: open-source release: `init`, packaging, GitHub Action, release workflow, docs (done);
+   first PyPI release and demo video (next).
 4. **Weeks 6-7**: hosted dashboard.
 5. **Week 8**: public cross-model benchmark.
 

@@ -19,6 +19,13 @@ RUN pip install uv \
     && uv export --frozen --extra server --no-dev --no-emit-project --no-hashes -o requirements.txt \
     && pip install -r requirements.txt
 COPY src/ src/
+# The demo project that `agentclearance init` copies out is part of the wheel (pyproject.toml,
+# wheel force-include), so the build needs it too.
+COPY agentclearance.yaml agentclearance.gemini.yaml ./
+COPY policies/ policies/
+COPY suites/ suites/
+COPY examples/ examples/
+COPY baselines/ baselines/
 COPY --from=web /repo/src/agentclearance/dashboard/static/ src/agentclearance/dashboard/static/
 RUN pip install --no-deps . \
     && useradd --create-home --uid 10001 app

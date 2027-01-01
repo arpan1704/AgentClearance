@@ -5,6 +5,12 @@
 !README.md
 !LICENSE
 !src/
+!agentclearance.yaml
+!agentclearance.gemini.yaml
+!policies/
+!suites/
+!examples/
+!baselines/
 !web/
 web/node_modules/
 src/agentclearance/dashboard/static/

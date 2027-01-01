@@ -105,7 +105,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/api/v1/runs)" = 401
           curl -fs -H "Authorization: Bearer $READ" http://127.0.0.1:10000/api/v1/runs \
             | python -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs)==1 and runs[0]['gate_verdict']=='passed', runs; print('hosted OK:', runs[0]['run_id'])"
-          curl -fs http://127.0.0.1:10000/ | grep -q 'id="root"'
+          PAGE=$(curl -fs http://127.0.0.1:10000/)
+          grep -q 'id="root"' <<< "$PAGE"
       - name: Server log
         if: always()
         run: docker logs dash || true

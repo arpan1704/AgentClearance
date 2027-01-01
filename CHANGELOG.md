@@ -7,6 +7,13 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+### Added
+
+- `agentclearance dashboard` (preview, optional extra `[dashboard]`): a read-only JSON API over
+  local runs on 127.0.0.1: the run list with cursor pagination, a run's report, the event timeline
+  per scenario and trial, and run comparison. It uses the same gate rule and comparison as the CLI.
+  The web UI follows in a later release.
+
 ## [0.1.1] - 2027-01-01
 
 ### Added

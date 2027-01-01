@@ -38,6 +38,8 @@ dependencies = [
 [project.optional-dependencies]
 openai = ["langchain-openai>=1.8,<2"]
 gemini = ["langchain-google-genai>=4,<5"]
+# Local dashboard and its read API (agentclearance dashboard).
+dashboard = ["fastapi>=0.170,<1", "uvicorn>=0.56,<1"]
 
 [project.urls]
 Homepage = "https://github.com/arpan1704/AgentClearance"

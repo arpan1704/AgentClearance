@@ -22,6 +22,12 @@ function RunView({ report }: { report: RunReport }) {
       <div className="title-row">
         <h1>{meta.project ?? "Run"}</h1>
         <Badge value={gate.verdict} title="Release gate verdict" />
+        {meta.upload?.content_level === "metadata" && (
+          <Badge
+            value="content omitted"
+            title="Uploaded without free text: timelines show the decisions, not the inputs, tool data or answers"
+          />
+        )}
       </div>
       <GateExplanation report={report} />
 

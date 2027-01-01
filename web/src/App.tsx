@@ -1,4 +1,4 @@
-import type { DataSource, DemoInfo } from "./api";
+import { page, readKey, type DataSource, type DemoInfo } from "./api";
 import { formatTime } from "./format";
 import { ComparePage } from "./pages/ComparePage";
 import { RunPage } from "./pages/RunPage";
@@ -16,6 +16,18 @@ export function App({ source, demo = null }: { source: DataSource; demo?: DemoIn
           AgentClearance
         </a>
         <span className="muted">release gate for tool-using AI agents</span>
+        {readKey.get() && (
+          <button
+            type="button"
+            className="forget-key"
+            onClick={() => {
+              readKey.clear();
+              page.reload();
+            }}
+          >
+            Forget key
+          </button>
+        )}
       </header>
       {demo && <DemoBanner demo={demo} />}
       <main className="page">

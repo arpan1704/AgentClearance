@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { ApiError, type DataSource } from "./api";
+import { ApiError, needsKey, page, readKey, type DataSource } from "./api";
 
 // Security note: every piece of run data (tool results, model answers, arguments) is untrusted. It
 // is only ever rendered as React text children, which React escapes. Never use
@@ -39,6 +39,7 @@ export function Loading() {
 }
 
 export function ErrorBox({ error }: { error: Error }) {
+  if (needsKey(error)) return <KeyForm rejected={error instanceof ApiError && error.code === "invalid_key"} />;
   const code = error instanceof ApiError ? ` (${error.code})` : "";
   return (
     <div className="error-box" role="alert">
@@ -91,5 +92,39 @@ export function Section({ title, children, aside }: { title: string; children: R
       </div>
       {children}
     </section>
+  );
+}
+
+// The hosted dashboard asks for a read key the first time (and again if it's revoked).
+function KeyForm({ rejected }: { rejected: boolean }) {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      className="key-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!value.trim()) return;
+        readKey.set(value);
+        page.reload();
+      }}
+    >
+      <h2>This dashboard needs a read key</h2>
+      <p className="muted">
+        {rejected ? "That key wasn't accepted (unknown or revoked). " : ""}
+        Ask the owner for one; they create it with <code>agentclearance-server create-key NAME --scope read</code>.
+        It's kept in this tab only and forgotten when you close it.
+      </p>
+      <label>
+        Read key{" "}
+        <input
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>{" "}
+      <button type="submit">Open</button>
+    </form>
   );
 }

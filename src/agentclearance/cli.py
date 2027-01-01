@@ -2,9 +2,10 @@
 
 Exit codes for `test` and `ci`: 0 gate passed, 1 gate failed (a scenario at a fail_on severity did
 not pass, or for `ci --baseline`, the run regressed), 2 AgentClearance or configuration error.
-`compare` exits 1 on a regression; `report` exits 0 once the reports are written. `dashboard`
-serves the read API until stopped; it exits 2 if the [dashboard] extra is missing. `dashboard
-export` writes a static site and exits 0, or 2 if it can't (no UI build, a non-empty folder).
+`compare` exits 1 on a regression; `report` exits 0 once the reports are written; `upload` exits 0
+once the run is stored (or was already), 2 if it can't be. `dashboard` serves the read API until
+stopped; it exits 2 if the [dashboard] extra is missing. `dashboard export` writes a static site and
+exits 0, or 2 if it can't (no UI build, a non-empty folder).
 """
 
 from __future__ import annotations
@@ -364,6 +365,52 @@ def compare(
         raise _fail(exc) from exc
     _print_comparison(comparison)
     raise typer.Exit(1 if comparison["regressed"] else 0)
+
+
+@app.command()
+def upload(
+    run: Annotated[str, typer.Argument(help="Run folder, results.json, or 'latest'.")] = "latest",
+    url: Annotated[
+        str | None,
+        typer.Option(envvar="AGENTCLEARANCE_URL", help="The hosted dashboard, e.g. https://x.onrender.com."),
+    ] = None,
+    content_level: Annotated[
+        str | None,
+        typer.Option(help="metadata (no free text) or content. Default: what the run's policy allowed."),
+    ] = None,
+    dry_run: Annotated[bool, typer.Option(help="Build the bundle but don't send it.")] = False,
+    out: Annotated[Path | None, typer.Option(help="Also write the bundle to this file.")] = None,
+    runs_dir: RunsDirOpt = DEFAULT_RUNS_DIR,
+) -> None:
+    """Upload a run to a hosted dashboard. The write key comes from AGENTCLEARANCE_API_KEY."""
+    from agentclearance.dashboard.bundle import build_bundle
+    from agentclearance.dashboard.upload import upload_bundle
+
+    if content_level not in (None, "metadata", "content"):
+        raise _fail(ValueError("--content-level is metadata or content"))
+    try:
+        bundle = build_bundle(resolve_run(run, runs_dir), content_level)  # type: ignore[arg-type]
+    except Exception as exc:
+        raise _fail(exc) from exc
+    run_id, level = bundle["results"]["run_id"], bundle["content_level"]
+    if out:
+        out.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        typer.echo(f"bundle written to {out}")
+    typer.echo(f"run {run_id}: content level {level}, {len(bundle['events'] or [])} events")
+    if dry_run:
+        return
+    if not url:
+        raise _fail(ValueError("no dashboard URL: pass --url or set AGENTCLEARANCE_URL"))
+    try:
+        result = upload_bundle(
+            url,
+            os.environ.get("AGENTCLEARANCE_API_KEY", "").strip(),
+            bundle,
+            log=lambda message: typer.echo(message, err=True),
+        )
+    except Exception as exc:
+        raise _fail(exc) from exc
+    typer.echo(f"{'uploaded' if result.status == 'created' else 'already uploaded'}: {result.url}")
 
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}

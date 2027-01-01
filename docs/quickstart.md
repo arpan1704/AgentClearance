@@ -93,6 +93,9 @@ agentclearance compare <old-run> latest
   choose runs) writes the dashboard and its data as plain files that any static host can serve, such
   as GitHub Pages, with no Python behind it (a browser won't load them straight from disk; for a local
   look, run `python -m http.server -d site`). It needs only the base package.
+- **Keep CI runs in a hosted dashboard.** `agentclearance upload latest` sends a run to your own
+  hosted dashboard (free Render + Neon, behind API keys). By default it sends no free text: no inputs,
+  tool data or answers, only the decision path. Set-up: [hosted-dashboard.md](hosted-dashboard.md).
 
 ## 4. Connect your own agent
 

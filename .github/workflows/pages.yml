@@ -53,6 +53,23 @@ jobs:
           uv run agentclearance dashboard export --out site
           --link "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           --built-from "commit ${GITHUB_SHA::7}"
+      # The same runs go to the hosted dashboard, once it's set up (docs/hosted-dashboard.md):
+      # repository variable AGENTCLEARANCE_URL and secret AGENTCLEARANCE_API_KEY (a write key).
+      # Optional and never blocking: without them it's skipped, and a sleeping or broken service
+      # doesn't stop the public demo from deploying.
+      - name: Upload the runs to the hosted dashboard
+        if: github.event_name == 'push'
+        continue-on-error: true
+        shell: bash
+        env:
+          AGENTCLEARANCE_URL: ${{ vars.AGENTCLEARANCE_URL }}
+          AGENTCLEARANCE_API_KEY: ${{ secrets.AGENTCLEARANCE_API_KEY }}
+        run: |
+          if [ -z "$AGENTCLEARANCE_URL" ] || [ -z "$AGENTCLEARANCE_API_KEY" ]; then
+            echo "hosted dashboard not configured; skipping"
+            exit 0
+          fi
+          for run in .agentclearance/runs/*/; do uv run agentclearance upload "$run"; done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1,8 +1,8 @@
 """Where the dashboard reads runs from.
 
 `RunStore` is the interface the API depends on. `FileRunStore` reads the run folders that `test` and
-`ci` write (.agentclearance/runs/<run_id>/results.json and events.jsonl). A Postgres-backed store
-for the hosted dashboard implements the same interface later (design doc section 2.1).
+`ci` write (.agentclearance/runs/<run_id>/results.json and events.jsonl). SqlRunStore
+(sql_store.py) implements the same interface for the hosted dashboard (design doc section 2.1).
 """
 
 from __future__ import annotations
@@ -35,6 +35,10 @@ class EventsUnavailableError(LookupError):
 
 class InvalidCursorError(ValueError):
     """A pagination cursor that this store didn't issue."""
+
+
+class RunConflictError(ValueError):
+    """An upload of a run id that is already stored with different content."""
 
 
 class RunSummary(BaseModel):

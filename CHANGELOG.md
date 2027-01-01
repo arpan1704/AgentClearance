@@ -17,8 +17,24 @@ configuration and scenario formats.
   events and run comparison. The pages are served with a strict Content-Security-Policy.
 - `agentclearance dashboard export --out DIR [--run ID]...`: the dashboard and its data as a static
   site, hostable anywhere. It needs no extra. A workflow publishes the demo runs with it on GitHub Pages.
+- `agentclearance upload [RUN] --url URL`: send a run to a hosted dashboard with a write key
+  (`AGENTCLEARANCE_API_KEY`). By default only metadata is sent: free text (inputs, tool arguments and
+  results, answers) is replaced by its length. Full content is sent only if the run's policy set
+  `data.upload_raw_prompts: true`. `--dry-run --out FILE` shows the bundle without sending it. The upload
+  is idempotent and retries a service that is waking up.
+- `agentclearance-server` (optional extra `[server]`): the hosted dashboard on Postgres (`migrate`,
+  `create-key`, `list-keys`, `revoke-key`, `serve`). Reads need a read key and uploads need a write
+  key; keys are stored hashed, scoped, revocable and rate-limited. The web UI asks for a read key and
+  marks runs uploaded without content. A Dockerfile and a Render blueprint deploy it on free tiers;
+  see docs/hosted-dashboard.md.
 - A live demo of the dashboard: https://arpan1704.github.io/AgentClearance/ (linked from the README
   and the package metadata).
+
+### Changed
+
+- Each run's metadata records the policy's `upload_raw_prompts`, so what a run may upload is fixed when
+  the run is made.
+- `httpx` is now a direct dependency (it was already installed through `langchain-core`).
 
 ## [0.1.1] - 2027-01-01
 

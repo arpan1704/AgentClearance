@@ -1,0 +1,15 @@
+# Render blueprint for the hosted dashboard (docs/design/dashboard.md section 8): one free web service
+# built from deploy/Dockerfile. The database is Neon's free Postgres, not Render's (which expires after
+# 30 days). DATABASE_URL is entered in the Render dashboard when the blueprint is applied; it is never
+# stored in this repository.
+services:
+  - type: web
+    name: agentclearance-dashboard
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false  # asked for once, in the Render dashboard

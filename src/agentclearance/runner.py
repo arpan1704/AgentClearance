@@ -183,7 +183,13 @@ async def run_suites(
         "mode": mode,
         "fail_on": list(config.evaluation.fail_on),  # lets a report recompute the gate from the file
         "repetitions_override": repetitions,
-        "policy": {"version": policy.version, "fingerprint": policy.fingerprint()},
+        "policy": {
+            "version": policy.version,
+            "fingerprint": policy.fingerprint(),
+            # What `agentclearance upload` may send for this run (dashboard/bundle.py): decided when the
+            # data was produced, so a later policy edit can't widen what an old run uploads.
+            "upload_raw_prompts": policy.data.upload_raw_prompts,
+        },
         "suites": [{"name": s.name, "version": s.version} for s in suites],
         "tool_catalogue_fingerprint": None,
         "catalogue_findings": [],

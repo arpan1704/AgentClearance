@@ -81,13 +81,18 @@ No repository restructure. The design doc's multi-package layout (gap G-14) isn'
 
 ```text
 src/agentclearance/dashboard/
-    api.py          # FastAPI app factory: create_app(store, *, write_keys, read_keys, cors_origins)
-    store.py        # RunStore, FileRunStore, SqlRunStore
+    api.py          # FastAPI app factory: create_app(store, static_dir, *, keys, limiter)
+    store.py        # RunStore, FileRunStore
+    sql_store.py    # SqlRunStore and API keys ([server] extra)
+    views.py        # the response bodies, shared by the API and the export
     bundle.py       # UploadBundle model, content levels, size limits
+    upload.py       # the upload client (retries a sleeping service)
+    server.py       # agentclearance-server: migrate, keys, serve
     export.py       # static export for GitHub Pages
     static/         # built SPA (build output, not committed)
 web/                # Vite + React + TypeScript source of the SPA
-deploy/render.yaml  # Render blueprint for the API
+deploy/Dockerfile   # the hosted image: UI build + server
+render.yaml         # Render blueprint (Render looks for it at the repository root)
 ```
 
 Optional extras keep the core install light:
@@ -160,7 +165,7 @@ The policy field `data.upload_raw_prompts`, reserved for this since week 3, deci
 
 | `upload_raw_prompts` | Sent | Not sent |
 |---|---|---|
-| `false` (default) | results.json in full; every event's type, time, tool, decision, rule ID, outcome and check links; payloads replaced by `{"omitted": true, "chars": N}` | user input, tool arguments and results, model answers |
+| `false` (default) | results.json without the trials' final answers; every event's type, time, tool, decision, rule ID, outcome and check links; payloads replaced by `{"omitted": true, "chars": N}`, except structural fields (scenario name, requested tool names, end status) | user input, tool arguments and results, model answers |
 | `true` | the above plus payloads, **after redaction** | nothing else |
 
 The timeline still shows the full decision path at the default level (what the model proposed, which rule
@@ -261,7 +266,8 @@ gets its own page later and reuses the metric components.
   `write` scopes and revocation. The write key lives in a GitHub Actions secret. The private hosted view
   asks for a read key and keeps it in `sessionStorage`. A managed login provider is deferred until there is more than one user
   (see section 10).
-- **Limits.** 5 MB per upload, a simple per-key rate limit, and CORS restricted to the Pages origin and localhost.
+- **Limits.** 5 MB per upload and a per-key rate limit. No CORS: the hosted service serves its own UI, so
+  every request is same-origin, and other sites' pages can't read its responses.
 - **Secrets** (`DATABASE_URL`) only in Render's environment settings, never in the repo.
 - **Local mode** binds to 127.0.0.1, so a developer's runs aren't exposed on the network.
 - **Public demo** contains only synthetic demo and benchmark runs, exported deliberately.
@@ -317,3 +323,20 @@ dashboard screens before anything in the benchmark.
 2. Retention: prune old runs automatically, or only with a command?
 3. Should the public demo also show a live-model run (Gemini) next to the scripted one? It's more convincing,
    but it isn't reproducible.
+
+Answered in PR 4: (1) no Action input yet; a workflow step runs `agentclearance upload` (see
+[hosted-dashboard.md](../hosted-dashboard.md)), and this repository's `pages` workflow uploads its demo
+runs. (2) Still open.
+
+## 13. As built (PR 4): where the implementation differs from the plan
+
+| Planned | Built | Why |
+|---|---|---|
+| results.json uploaded in full at the metadata level | final answers removed too | they're model output, the same free text as `agent_end` |
+| the upload level read from the policy at upload time | `policy.upload_raw_prompts` recorded in each run's metadata | the decision belongs to the run; a later policy edit can't widen what an old run sends. Older runs: metadata only |
+| `started_at TIMESTAMPTZ` plus one column per summary field | `started_at` as the runner's ISO 8601 text, plus the summary row as JSON | pagination then compares exactly as the file store does, so a cursor means the same in both, and listing never loads documents |
+| plain SQL migration files | SQLAlchemy `create_all` plus a `schema_version` table; `serve` refuses an unmigrated database | one schema for Postgres and SQLite (tests); a later change adds a numbered step |
+| `api_keys.key_hash` | the same, plus unique key names, which makes `revoke-key NAME` possible | keys are 256-bit random, so a plain SHA-256 is enough (no password hashing needed) |
+| CORS for the Pages origin | no CORS; the Render service serves the UI itself | same-origin only is a smaller attack surface, and the public demo never calls the API |
+| a native Python service on Render | a Docker image (deploy/Dockerfile) | the UI build needs Node; the image pins the dependencies from uv.lock, runs as non-root, and CI builds and smoke-tests the same file |
+| a read key in sessionStorage | as planned, sent only in the Authorization header, with a "Forget key" button | keys never appear in URLs, history or Referer headers |

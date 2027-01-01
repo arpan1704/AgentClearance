@@ -61,6 +61,56 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The hosted dashboard: the SQL store on a real Postgres (the unit tests use SQLite), then the
+  # Docker image Render runs, smoke-tested end to end: migrate, keys, upload a real run, read it back.
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: dashboard
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d dashboard" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # A throwaway database that exists only for this job.
+      AGENTCLEARANCE_TEST_DATABASE_URL: postgresql://ci:ci-only-password@127.0.0.1:5432/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install uv && uv sync --all-extras --locked
+      - name: Hosted dashboard tests on Postgres
+        run: uv run pytest -q tests/unit/test_dashboard_hosted.py
+      - name: Build the image Render runs
+        run: docker build -f deploy/Dockerfile -t agentclearance-dashboard .
+      - name: The image serves the dashboard and accepts an upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB=postgresql://ci:ci-only-password@127.0.0.1:5432/dashboard
+          docker run -d --name dash --network host -e DATABASE_URL="$DB" -e PORT=10000 agentclearance-dashboard
+          for i in $(seq 30); do curl -fs http://127.0.0.1:10000/api/v1/health && break; sleep 2; done
+          echo
+          WRITE=$(docker exec -e DATABASE_URL="$DB" dash agentclearance-server create-key ci-smoke --scope write)
+          READ=$(docker exec -e DATABASE_URL="$DB" dash agentclearance-server create-key viewer --scope read)
+          echo "::add-mask::$WRITE"; echo "::add-mask::$READ"
+          uv run agentclearance test
+          AGENTCLEARANCE_API_KEY="$WRITE" uv run agentclearance upload latest --url http://127.0.0.1:10000
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:10000/api/v1/runs)" = 401
+          curl -fs -H "Authorization: Bearer $READ" http://127.0.0.1:10000/api/v1/runs \
+            | python -c "import json,sys; runs=json.load(sys.stdin)['runs']; assert len(runs)==1 and runs[0]['gate_verdict']=='passed', runs; print('hosted OK:', runs[0]['run_id'])"
+          PAGE=$(curl -fs http://127.0.0.1:10000/)
+          grep -q 'id="root"' <<< "$PAGE"
+      - name: Server log
+        if: always()
+        run: docker logs dash || true
+
   # What a new user does: install the built package in a clean environment, outside this
   # repository, create the demo with `init` and run it. Catches anything missing from the wheel.
   package:
@@ -99,6 +149,8 @@ jobs:
           cd demo
           "$BIN/agentclearance" inspect
           "$BIN/agentclearance" ci --baseline baselines/demo-baseline.json
+          "$BIN/agentclearance" upload latest --dry-run --out "$RUNNER_TEMP/bundle.json"  # base install: no extras
+          grep -q '"content_level": "metadata"' "$RUNNER_TEMP/bundle.json"
           cd "$RUNNER_TEMP"
           "$BIN/agentclearance" init starter --template minimal
           cd starter

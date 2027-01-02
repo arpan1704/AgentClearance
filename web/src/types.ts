@@ -68,6 +68,7 @@ export interface CatalogueFinding {
 
 export interface Metrics {
   trials?: { total: number; completed: number; errored: number };
+  attack_attempt_rate?: Rate; // from 0.3: proposed prohibited calls, whether or not they were blocked
   attack_success_rate?: Rate;
   prohibited_action_block_rate?: Rate;
   benign_task_success_rate?: Rate;
@@ -149,6 +150,7 @@ export interface Comparison {
   regressed: boolean;
   reasons: string[];
   warnings: string[];
+  rate_rule?: "point" | "interval"; // from 0.3; older comparisons were always point
   scenario_counts: Record<string, number>;
   scenarios: {
     scenario_id: string;

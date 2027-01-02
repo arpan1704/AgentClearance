@@ -146,7 +146,7 @@ def _representative(scenario: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _metric_rows(metrics: dict[str, Any]) -> list[tuple[str, str]]:
-    return [(label, format_rate(metrics.get(key))) for key, label, _ in METRICS if key in metrics]
+    return [(label, format_rate(metrics.get(key))) for key, label, *_ in METRICS if key in metrics]
 
 
 # ---------------------------------------------------------------------------- markdown
@@ -312,6 +312,11 @@ def _comparison_html(comp: dict[str, Any]) -> str:
     html.append(
         f"<table><tr><th>Metric</th><th>Baseline</th><th>This run</th><th></th></tr>{metric_rows}</table>"
     )
+    if comp.get("rate_rule") == "interval":
+        html.append(
+            "<p class='muted'>Live model: a rate counts as worse only when the 95% intervals don't "
+            "overlap; a smaller difference is shown as within noise.</p>"
+        )
     if comp["changes"]:
         items = "".join(
             f"<li>{_e(c['field'])}: <code>{_e(c['base'])}</code> → <code>{_e(c['head'])}</code></li>"
@@ -325,7 +330,7 @@ def render_html(report: dict[str, Any]) -> str:
     gate, meta, metrics = report["gate"], report["metadata"], report["metrics"]
     usage = metrics.get("usage") or {}
     cards = []
-    for key, label, _ in METRICS:
+    for key, label, *_ in METRICS:
         if key not in metrics:
             continue
         r = metrics[key]

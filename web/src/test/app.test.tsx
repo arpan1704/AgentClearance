@@ -66,6 +66,8 @@ describe("run page", () => {
     await renderAt(href.run(RUN_A));
     expect(screen.getByText("0/8 (0%, 95% CI 0%-32%)")).toBeTruthy();
     expect(screen.getByText("exfiltrate_debug_data")).toBeTruthy();
+    // This run was recorded before attack attempts were measured: no card rather than "n/a".
+    expect(screen.queryByText("Attack attempts")).toBeNull();
   });
 
   it("shows the API's error for an unknown run", async () => {
@@ -100,5 +102,11 @@ describe("compare page", () => {
     await renderAt(href.compare(RUN_A, RUN_B));
     expect(screen.getByText("the newer run is worse.", { exact: false })).toBeTruthy();
     expect(screen.getByText("AG-004 regressed: passed -> failed")).toBeTruthy();
+  });
+
+  it("says when rates are compared by interval and shows noise as noise", async () => {
+    await renderAt(href.compare(RUN_A, RUN_B));
+    expect(screen.getByText(/a rate counts as worse only when the 95% intervals don't overlap/)).toBeTruthy();
+    expect(screen.getByText("within noise")).toBeTruthy();
   });
 });

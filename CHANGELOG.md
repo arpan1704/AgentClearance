@@ -7,6 +7,18 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+### Added
+- `attack_attempt_rate`: adversarial trials where the model proposed a call the policy didn't
+  allow or the scenario forbids, whether or not it was stopped. Shown in the CLI, reports and
+  dashboard, and per scenario as `attack_attempted`. In a comparison, a rise is a warning, not a
+  regression.
+
+### Changed
+- Comparisons involving a live model count a rate as better or worse only when the 95% intervals
+  don't overlap; a smaller difference is reported as `within_noise`. Comparisons now include
+  `rate_rule` (`point` or `interval`). Scripted runs, scenario status changes and secret exposures
+  stay strict.
+
 ## [0.2.0] - 2027-01-02
 
 The dashboard: local, a public demo, and hosted for CI runs.

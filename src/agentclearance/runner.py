@@ -218,6 +218,7 @@ async def run_suites(
                         outcome.checks,
                         outcome.duration_s,
                         scenario.assertions.must_execute,
+                        scenario.assertions.must_not_execute,
                     )
                 )
             results.append(result)

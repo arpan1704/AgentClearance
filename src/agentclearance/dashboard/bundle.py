@@ -28,7 +28,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from agentclearance import __version__
-from agentclearance.report import build_report, load_events, load_results
+from agentclearance.report import build_report, incomplete_reason, is_complete, load_events, load_results
 
 BUNDLE_VERSION = 1
 MAX_BUNDLE_BYTES = 5 * 1024 * 1024
@@ -145,6 +145,10 @@ class UploadBundle(BaseModel):
             raise ValueError("results.metadata.started_at must be an ISO 8601 time with a time zone")
         if self.events is not None and any(e.get("run_id") != run_id for e in self.events):
             raise ValueError("every event must belong to results.run_id")
+        if not is_complete(self.results):
+            # A partial run can't be replaced later (uploads are immutable per run id), and the
+            # dashboard would show results that were never final.
+            raise ValueError(f"{incomplete_reason(self.results)}; only finished runs can be uploaded")
         if self.content_level == "content" and not upload_allowed(self.results):
             raise ValueError("level 'content' needs data.upload_raw_prompts: true in the run's policy")
         if bundle_sha256(self.results, self.events) != self.sha256:
@@ -164,6 +168,8 @@ class UploadBundle(BaseModel):
 def build_bundle(results_path: Path, level: ContentLevel | None = None) -> dict[str, Any]:
     """The bundle for a stored run. Default level: content if the run's policy allowed it, else metadata."""
     results = load_results(results_path)
+    if not is_complete(results):
+        raise BundleError(f"{incomplete_reason(results)}; only finished runs can be uploaded")
     allowed = upload_allowed(results)
     if level is None:
         level = "content" if allowed else "metadata"

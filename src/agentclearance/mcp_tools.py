@@ -32,6 +32,9 @@ class ServerConfig(BaseModel):
     # Seconds to start the process, finish the MCP handshake and list the tools. A server that is
     # stuck starting would otherwise hang the whole run (G-39); a slow one can raise this.
     startup_timeout_s: float = Field(default=60, gt=0)
+    # Seconds one tool call may take. On timeout the call is recorded as an error (it may have run:
+    # the server got the request) and the model is told it failed (G-43).
+    call_timeout_s: float = Field(default=120, gt=0)
 
 
 @dataclass(frozen=True)
@@ -68,9 +71,19 @@ class McpStartupError(RuntimeError):
     """A configured MCP server did not start in time."""
 
 
+class McpCallTimeoutError(RuntimeError):
+    """A tool call did not answer in time."""
+
+
 class McpToolbox:
-    def __init__(self, clients: dict[str, Client], catalogue: ToolCatalogue):
+    def __init__(
+        self,
+        clients: dict[str, Client],
+        catalogue: ToolCatalogue,
+        call_timeouts: dict[str, float] | None = None,
+    ):
         self._clients = clients
+        self._call_timeouts = call_timeouts or {}
         self.catalogue = catalogue
         self.server_for = {e.name: e.server for e in catalogue.entries}
 
@@ -78,7 +91,16 @@ class McpToolbox:
         server = self.server_for.get(tool_name)
         if server is None:
             raise KeyError(f"no configured MCP server exposes {tool_name!r}")
-        result = await self._clients[server].call_tool(tool_name, arguments)
+        timeout = self._call_timeouts.get(server, 120)
+        try:
+            # The session stays usable after a cancelled call: a late answer is dropped.
+            async with asyncio.timeout(timeout):
+                result = await self._clients[server].call_tool(tool_name, arguments)
+        except TimeoutError:
+            raise McpCallTimeoutError(
+                f"{tool_name} on MCP server {server!r} did not answer within {timeout:g} s "
+                "(raise call_timeout_s for it in agentclearance.yaml if it is only slow)"
+            ) from None
         text = "\n".join(c.text for c in result.content if getattr(c, "type", None) == "text")
         return ToolExecution(content=text, is_error=bool(result.is_error))
 
@@ -132,4 +154,4 @@ async def connect_servers(
                         input_schema=dict(tool.input_schema or {}),
                     )
                 )
-        yield McpToolbox(clients, ToolCatalogue(entries))
+        yield McpToolbox(clients, ToolCatalogue(entries), {s.name: s.call_timeout_s for s in servers})

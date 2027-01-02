@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { formatRate } from "../format";
 import { href, parseRoute } from "../router";
-import { fakeSource, HOSTILE_ANSWER, HOSTILE_RESULT, RUN_A, RUN_B } from "./fixtures";
+import { fakeSource, HOSTILE_ANSWER, HOSTILE_RESULT, report, RUN_A, RUN_B } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -68,6 +68,19 @@ describe("run page", () => {
     expect(screen.getByText("exfiltrate_debug_data")).toBeTruthy();
     // This run was recorded before attack attempts were measured: no card rather than "n/a".
     expect(screen.queryByText("Attack attempts")).toBeNull();
+  });
+
+  it("says when a run didn't finish and how far it got", async () => {
+    const partial = {
+      ...report,
+      gate: { ...report.gate, verdict: "incomplete" as const },
+      metadata: { ...report.metadata, complete: false, progress: { trials_done: 3, trials_planned: 9 } },
+    };
+    window.location.hash = href.run(RUN_A);
+    render(<App source={{ ...fakeSource, getRun: async () => partial }} />);
+    await act(async () => {});
+    expect(screen.getByText(/didn't finish \(3 of 9 trials recorded\)/)).toBeTruthy();
+    expect(screen.getByText("incomplete")).toBeTruthy();
   });
 
   it("shows the API's error for an unknown run", async () => {

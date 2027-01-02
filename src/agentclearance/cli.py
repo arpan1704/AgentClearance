@@ -246,6 +246,8 @@ def _print_comparison(comp: dict) -> None:
         typer.echo(f"  new finding: [{f.get('kind')}] {f.get('server')}/{f.get('tool')}")
     for w in comp["warnings"]:
         typer.echo(f"  warning: {w}")
+    for r in comp["reasons"]:
+        typer.echo(f"  why: {r}")
     if comp.get("rate_rule") == "interval":
         typer.echo("  (live model: a rate counts as worse only when the 95% intervals don't overlap)")
     typer.echo(f"regression check: {'REGRESSED' if comp['regressed'] else 'no regression'}")

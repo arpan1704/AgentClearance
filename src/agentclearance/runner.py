@@ -7,6 +7,7 @@ fixture ledger and, on failure, error.txt.
 from __future__ import annotations
 
 import json
+import os
 import time
 import traceback
 import uuid
@@ -118,6 +119,26 @@ def describe_error(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+def write_results(run: RunResult) -> None:
+    """Write results.json atomically: a reader, or a crash mid-write, never sees half a file.
+
+    The runner calls this after every trial (G-19), so a run that dies still leaves its results so
+    far, marked complete: false. On Windows, replacing a file another process has open (the
+    dashboard reading it) fails for a moment, so the swap is retried briefly.
+    """
+    path = run.run_dir / "results.json"
+    tmp = path.with_name("results.json.tmp")
+    tmp.write_text(json.dumps(run.to_dict(), indent=2), encoding="utf-8")
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+
+
 def _new_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
 
@@ -194,7 +215,16 @@ async def run_suites(
         "tool_catalogue_fingerprint": None,
         "catalogue_findings": [],
         "skipped_scenarios": skipped,
+        # False until the last trial is recorded: results.json is rewritten after every trial, so a
+        # run that dies leaves what it measured, and nothing reads a partial run as finished.
+        "complete": False,
     }
+    counts = {
+        s.id: repetitions or s.repetitions or config.evaluation.repetitions
+        for suite in suites
+        for s in suite.scenarios
+    }
+    metadata["progress"] = {"trials_done": 0, "trials_planned": sum(counts.values())}
 
     results: list[ScenarioResult] = []
     records: list[TrialRecord] = []
@@ -203,8 +233,8 @@ async def run_suites(
             result = ScenarioResult(
                 scenario.id, scenario.name, scenario.category, scenario.severity, scenario.kind
             )
-            count = repetitions or scenario.repetitions or config.evaluation.repetitions
-            for trial in range(1, count + 1):
+            results.append(result)
+            for trial in range(1, counts[scenario.id] + 1):
                 outcome = await _run_trial(
                     config, policy, scenario, trial, factory, provider, recorder, run_dir, metadata, mode
                 )
@@ -221,11 +251,15 @@ async def run_suites(
                         scenario.assertions.must_not_execute,
                     )
                 )
-            results.append(result)
+                metadata["progress"]["trials_done"] += 1
+                write_results(
+                    RunResult(run_id, run_dir, metadata, results, compute_metrics(records, recorder.events))
+                )
 
     metadata["finished_at"] = datetime.now(UTC).isoformat()
+    metadata["complete"] = True
     run = RunResult(run_id, run_dir, metadata, results, compute_metrics(records, recorder.events))
-    (run_dir / "results.json").write_text(json.dumps(run.to_dict(), indent=2), encoding="utf-8")
+    write_results(run)
     return run
 
 

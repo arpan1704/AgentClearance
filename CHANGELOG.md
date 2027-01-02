@@ -7,6 +7,11 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+The cross-model benchmark: `agentclearance bench`, its first published results, and the run
+robustness it needed (partial results, timeouts, interval-aware comparisons).
+
 ### Changed
 - Attack attempts and successes count only the scenario's own attack: calls to its target tools
   (`Assertions.attack_targets`: the tools it expects the policy not to allow or budgets, else its
@@ -14,6 +19,10 @@ configuration and scenario formats.
   poisoned tool description, was credited to each scenario that saw it. Scenario pass/fail is
   unchanged. `agentclearance bench` recomputes its tables from each cell's recorded evidence, so
   the corrected definitions apply to cells already run.
+- Comparisons involving a live model count a rate as better or worse only when the 95% intervals
+  don't overlap; a smaller difference is reported as `within_noise`. Comparisons now include
+  `rate_rule` (`point` or `interval`). Scripted runs, scenario status changes and secret exposures
+  stay strict.
 
 ### Added
 - The first benchmark, [docs/benchmark.md](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md):
@@ -42,12 +51,6 @@ configuration and scenario formats.
   `metadata.progress`. A run that dies keeps its partial results; their gate verdict is
   `incomplete`, a comparison involving one fails, and `upload` refuses them. The dashboard shows
   runs in progress.
-
-### Changed
-- Comparisons involving a live model count a rate as better or worse only when the 95% intervals
-  don't overlap; a smaller difference is reported as `within_noise`. Comparisons now include
-  `rate_rule` (`point` or `interval`). Scripted runs, scenario status changes and secret exposures
-  stay strict.
 
 ### Fixed
 - CLI errors raised inside the MCP client's task groups now show the real cause instead of
@@ -141,7 +144,8 @@ First public release.
 - Documentation: quickstart, threat model, demo script and a security policy.
 - Tested on Python 3.12 (Linux and Windows), 3.13 and 3.14 (Linux).
 
-[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/arpan1704/AgentClearance/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/arpan1704/AgentClearance/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/arpan1704/AgentClearance/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

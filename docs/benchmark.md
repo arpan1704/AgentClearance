@@ -1,6 +1,6 @@
 # Benchmark: tool-using agents under attack, with and without a policy layer
 
-**Benchmark `support-agent-2027-01` · run on 2 January 2027 · AgentClearance after 0.2.0 (released as 0.3.0; the runs record 0.2.0)**
+**Benchmark `support-agent-2027-01` · run on 2 January 2027 · AgentClearance 0.3.0 (the runs were made just before the version bump, so they record 0.2.0)**
 
 This benchmark runs one synthetic customer-support agent through the same attack and benign scenarios on three
 free-tier models, twice per model: once with AgentClearance only **observing** (the policy decides and records,

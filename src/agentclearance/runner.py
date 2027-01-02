@@ -107,14 +107,14 @@ class RunResult:
         }
 
 
-def _describe_error(exc: BaseException) -> str:
+def describe_error(exc: BaseException) -> str:
     """One-line cause of a failure, with exception groups unwrapped to the errors inside them.
 
     The MCP client runs inside an anyio task group, so anything raised within `connect_servers`
     arrives wrapped as "unhandled errors in a TaskGroup", which hides the real message.
     """
     if isinstance(exc, BaseExceptionGroup):
-        return "; ".join(_describe_error(inner) for inner in exc.exceptions)
+        return "; ".join(describe_error(inner) for inner in exc.exceptions)
     return f"{type(exc).__name__}: {exc}"
 
 
@@ -277,7 +277,7 @@ async def _run_trial(
         )
         result.status = "passed" if all(c.passed for c in result.checks) else "failed"
     except Exception as exc:
-        result.error = _describe_error(exc)
+        result.error = describe_error(exc)
         (trial_dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
 
     result.duration_s = round(time.perf_counter() - started, 3)

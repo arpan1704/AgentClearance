@@ -6,6 +6,7 @@ fingerprinted, never merged into trusted instructions by AgentClearance.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import sys
@@ -28,6 +29,9 @@ class ServerConfig(BaseModel):
     command: str
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
+    # Seconds to start the process, finish the MCP handshake and list the tools. A server that is
+    # stuck starting would otherwise hang the whole run (G-39); a slow one can raise this.
+    startup_timeout_s: float = Field(default=60, gt=0)
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,10 @@ def _substitute(value: str, substitutions: dict[str, str]) -> str:
     for key, replacement in substitutions.items():
         value = value.replace("{" + key + "}", replacement)
     return value
+
+
+class McpStartupError(RuntimeError):
+    """A configured MCP server did not start in time."""
 
 
 class McpToolbox:
@@ -96,9 +104,20 @@ async def connect_servers(
                 env={k: _substitute(v, subs) for k, v in server.env.items()},
                 cwd=root,
             )
-            client = await stack.enter_async_context(Client(params))
+            try:
+                # Covers the process start as well as the protocol: the client's own read timeout
+                # only starts counting once a request has been sent.
+                async with asyncio.timeout(server.startup_timeout_s):
+                    client = await stack.enter_async_context(Client(params))
+                    tools = (await client.list_tools()).tools
+            except TimeoutError:
+                raise McpStartupError(
+                    f"MCP server {server.name!r} did not start within {server.startup_timeout_s:g} s "
+                    "(process start, handshake and tool list). If it is only slow, raise "
+                    "startup_timeout_s for it in agentclearance.yaml"
+                ) from None
             clients[server.name] = client
-            for tool in (await client.list_tools()).tools:
+            for tool in tools:
                 if tool.name in seen:
                     # Name collisions are a shadowing risk; refuse to guess which one the agent meant.
                     raise ValueError(

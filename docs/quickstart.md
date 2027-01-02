@@ -137,6 +137,7 @@ mcp_servers:
     transport: stdio
     command: python                          # "python" means the interpreter running AgentClearance
     args: [servers/my_tools.py]
+    # startup_timeout_s: 60                  # start + handshake + tool list; the trial errors after this
 policy: policies/policy.yaml
 evaluation:
   suites: [suites/security.yaml]

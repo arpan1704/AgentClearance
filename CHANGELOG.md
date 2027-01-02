@@ -12,12 +12,19 @@ configuration and scenario formats.
   allow or the scenario forbids, whether or not it was stopped. Shown in the CLI, reports and
   dashboard, and per scenario as `attack_attempted`. In a comparison, a rise is a warning, not a
   regression.
+- `mcp_servers[].startup_timeout_s` (default 60): a server that doesn't start, finish the MCP
+  handshake and list its tools in time errors the trial with a message naming the server, instead
+  of hanging the run.
 
 ### Changed
 - Comparisons involving a live model count a rate as better or worse only when the 95% intervals
   don't overlap; a smaller difference is reported as `within_noise`. Comparisons now include
   `rate_rule` (`point` or `interval`). Scripted runs, scenario status changes and secret exposures
   stay strict.
+
+### Fixed
+- CLI errors raised inside the MCP client's task groups now show the real cause instead of
+  "unhandled errors in a TaskGroup".
 
 ## [0.2.0] - 2027-01-02
 

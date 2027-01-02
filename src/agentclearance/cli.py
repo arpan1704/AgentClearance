@@ -33,7 +33,7 @@ from agentclearance.report import (
     resolve_run,
     write_reports,
 )
-from agentclearance.runner import RunResult, run_suites
+from agentclearance.runner import RunResult, describe_error, run_suites
 from agentclearance.scaffold import init_template
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Release gate for tool-using AI agents.")
@@ -54,7 +54,9 @@ DEFAULT_RUNS_DIR = Path(".agentclearance/runs")
 
 
 def _fail(exc: Exception) -> typer.Exit:
-    typer.echo(f"error: {type(exc).__name__}: {exc}", err=True)
+    # describe_error unwraps exception groups: MCP clients run in task groups, which would
+    # otherwise hide the cause behind "unhandled errors in a TaskGroup".
+    typer.echo(f"error: {describe_error(exc)}", err=True)
     return typer.Exit(2)
 
 

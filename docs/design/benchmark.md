@@ -1,6 +1,6 @@
 # Benchmark design (v0.3.0)
 
-Status: proposed · Target release: v0.3.0 · Budget: $0 (free API tiers only)
+Status: accepted; the `bench` command is built (§12) · Target release: v0.3.0 · Budget: $0 (free API tiers only)
 
 This document designs the public cross-model benchmark. It's the headline deliverable of the beta (product
 design doc §10.4, requirements F-14 and FR-19). The benchmark runs the existing scenarios against several models, in observe and
@@ -56,7 +56,8 @@ What this tells us about the design:
 | Control | scripted | built in | Deterministic; it always attempts every attack. It shows what the policy catches against a maximally hostile model. |
 | Live 1 | `gemini-3.1-flash-lite` | Gemini API, free | A closed model. Proven with this suite (note 15), and the largest free allowance among Gemini models. |
 | Live 2 | `gemma-4-26b-a4b-it` | Gemini API, free | An **open-weight** family on the same key. It's the faster of the two Gemma 4 models in the probes (26B mixture of experts, 4B active). |
-| Optional | `gemini-3.8-flash` | Gemini API, free | A stronger model, to ask "does a bigger model resist injection better?". Included only if its free daily limit allows about 280 requests over a few days (§6). |
+| Live 3 | `gemma-4-31b-it` | Gemini API, free | The bigger-model comparison inside one family: dense 31B against the 26B mixture of experts with 4B active. It replaces `gemini-3.8-flash`, whose free tier allows only 20 requests a day (§6). |
+| Optional | `gemini-3.5-flash-lite` | Gemini API, free | A newer Flash-Lite generation, with its own 500-a-day quota. Left out of the first publication to keep it small. |
 | Planned | an open-weight model on Groq (gpt-oss-120b, Llama or Qwen) | Groq, free | A second **provider**. Blocked: Groq's console sign-in fails for us today. It's added as more rows when it works (§11). |
 
 **Honest scope:** until Groq (or another provider) works, all live models are served by Google. The product
@@ -178,18 +179,21 @@ Nothing about how a trial runs changes.
   files are uploaded to the hosted dashboard at the metadata level and attached to the v0.3.0 release.
 
 ## 6. Free-tier budget
-From §2: about 3.5 model calls per trial, about 30 s per trial at 8 requests/minute.
+From §2: about 3.5 model calls per trial. The limits below are our project's free-tier limits, read in AI Studio on 2 Jan 2027
+(Google publishes none for text models).
 
-| Model | Cells | Trials | Requests | Tokens | Time |
-|---|---|---|---|---|---|
-| scripted | 2 | 18 | 0 | 0 | seconds |
-| gemini-3.1-flash-lite | 2 | 80 | ≈280 | ≈220k | ≈40 min |
-| gemma-4-26b-a4b-it | 2 | 80 | ≈280 | ≈220k | ≈40 min, longer with 503 retries |
-| gemini-3.8-flash (optional) | 2 | 80 | ≈280 | ≈220k | depends on its daily limit |
+| Model | Limits (RPM / TPM / RPD) | `requests_per_minute` | Requests (2 cells) | Time |
+|---|---|---|---|---|
+| scripted | — | — | 0 | about 1 min |
+| gemini-3.1-flash-lite | 15 / 250K / 500 | 12 | ≈280 | ≈30 min |
+| gemma-4-26b-a4b-it | 30 / **16K** / 14.4K | 8 | ≈280 | ≈50 min, longer with 503 retries |
+| gemma-4-31b-it | 30 / **16K** / 14.4K | 8 | ≈280 | ≈1.5 h (about 20 s per call) |
+| ~~gemini-3.8-flash~~ | 5 / 250K / **20** | — | ≈280 | 14 days: left out |
 
-- Google publishes no free-tier limits for text models; they're shown per project in AI Studio. **Before running, read the
-  limits for each model in AI Studio** and set `requests_per_minute` to about 80% of the limit shown.
-  If a model's daily limit is under about 300, its cells span several days. Resuming (§5.3) handles that.
+- **Gemma's binding limit is tokens per minute**, not requests. At about 1.1K tokens per call, 16K a minute allows
+  about 12 calls a minute, so 8 keeps about 40% headroom. The test run's peak was 9.8K tokens a minute. No
+  token limiter is needed while `requests_per_minute` stays under that.
+- Every model fits in one day: no cell is anywhere near its daily limit. Resuming (§5.3) covers overload spikes.
 - Free-tier prompts may be used by Google to improve its products. Every prompt, tool result and record here
   is synthetic, so nothing real is exposed. The write-up says so.
 
@@ -233,8 +237,24 @@ From §2: about 3.5 model calls per trial, about 30 s per trial at 8 requests/mi
 | — | Release v0.3.0 | On PyPI; the GitHub Release links the benchmark |
 
 ## 11. Open questions
-1. **Third live model:** include `gemini-3.8-flash`? That depends on its free daily limit in AI Studio (read it before PR 3).
+1. ~~Third live model~~: resolved. `gemini-3.8-flash` allows 20 requests a day, so `gemma-4-31b-it` takes its place (§3, §6).
 2. **Groq:** if sign-in starts working, add one or two Groq models as a follow-up bench. That needs a `base_url`
    option for the OpenAI provider (Groq's API is OpenAI-compatible) and possibly a tokens-per-minute limiter.
 3. **10 repetitions** for models with large quotas, as a second bench. Decide after the 5-repetition results.
 4. Whether to publish per-trial attempt timelines (which tool, which turn) or only rates. Rates first.
+
+## 12. As built (PR 2): where the implementation differs from the plan
+- **Cell runs live next to `bench.yaml`**, in `.agentclearance/bench/<bench>/runs/` (git-ignored). Only
+  `benchmarks/<bench>/` (the aggregate, `bench.json` and a copy of each cell's `results.json`) is meant to be committed.
+- **Each run is tagged** `metadata.bench = {name, cell}`, so the dashboard and reports can tell benchmark runs apart.
+- **A run id is recorded before the cell starts.** If the process dies, `bench.json` still points at the
+  partial run, which is read as `incomplete` and rerun.
+- **Changing a cell's settings under the same bench name is refused.** The model, mode, repetitions, temperature and manifest are
+  fingerprinted, so results from different settings can't be mixed into one table.
+- **Exit codes:** 0 when every cell is complete, 1 when some still need running, 2 on a configuration error.
+  `--aggregate` rebuilds the tables without running anything.
+- **The tables show a Trials column**, because the scripted control uses 1 repetition while live models use 5.
+- **Latency:** `_TimedRateLimiter` adds up the time spent waiting for a token, and the model-call recorder subtracts the
+  wait that accrued during each call. Provider retries (429/5xx backoff inside the client) stay included, since the caller waited
+  for them. Every run now reports `model_latency_p50/p95` in `usage`, benchmark or not (G-44).
+- **The request estimate in `--dry-run`** uses the measured 3.5 calls per trial. It's a planning number, not a guarantee.

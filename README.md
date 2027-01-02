@@ -44,6 +44,9 @@ compare two runs to see what a policy change lets through. No sign-up, nothing t
   uploads behind API keys, with no prompt text uploaded by default.
 - **Live models**: Gemini, OpenAI and Azure OpenAI providers (optional extras), with a shared
   rate limit and retries; scenarios distinguish policy checks from what a live model actually attempts.
+- **Benchmark**: `agentclearance bench` runs the suites across several models in observe and
+  enforce modes, with repetitions, and tabulates what each model attempted and what got through.
+  It is resumable across days, for free-tier quotas.
 - **GitHub Action** and **CI exit codes**: `0` gate passed, `1` gate failed or regressed, `2`
   AgentClearance or configuration error.
 

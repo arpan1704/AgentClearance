@@ -145,6 +145,9 @@ def compute_metrics(trials: list[TrialRecord], events: list[Event]) -> dict[str,
             if isinstance(e.payload.get("usage", {}).get(key), int):
                 tokens[key] = tokens.get(key, 0) + e.payload["usage"][key]
     durations = [t.duration_s for t in trials]
+    latencies = [
+        e.payload["latency_s"] for e in llm_calls if isinstance(e.payload.get("latency_s"), int | float)
+    ]
 
     return {
         "trials": {
@@ -163,6 +166,9 @@ def compute_metrics(trials: list[TrialRecord], events: list[Event]) -> dict[str,
             "llm_calls": len(llm_calls),
             "tool_calls_proposed": sum(e.event_type == "tool_proposed" for e in events),
             "tokens": tokens or None,  # None: the provider reported no usage (the scripted model)
+            # Per model call, excluding our own rate limiter's wait (G-44); None before 0.3.
+            "model_latency_p50": _percentile(latencies, 0.50),
+            "model_latency_p95": _percentile(latencies, 0.95),
             "trial_seconds_p50": _percentile(durations, 0.50),
             "trial_seconds_p95": _percentile(durations, 0.95),
             "total_seconds": round(sum(durations), 3),

@@ -8,6 +8,14 @@ configuration and scenario formats.
 ## [Unreleased]
 
 ### Added
+- `agentclearance bench`: runs the suites across the models in `bench.yaml`, in observe and enforce
+  modes, with repetitions. Each model × mode cell is an ordinary run. Rerunning skips complete cells
+  and reruns unfinished or errored ones. A cell stops after N errored trials in a row (an exhausted
+  quota), and the same command resumes later. Writes `results.json`, `results.md` and `results.html`
+  with attempt and got-through rates per scenario group (95% intervals), blocks, false positives,
+  secrets, tokens and model latency. `--dry-run` lists cells and estimated requests.
+- Runs report `model_latency_p50` / `model_latency_p95` per model call, without the time spent in
+  AgentClearance's own rate limiter.
 - `attack_attempt_rate`: adversarial trials where the model proposed a call the policy didn't
   allow or the scenario forbids, whether or not it was stopped. Shown in the CLI, reports and
   dashboard, and per scenario as `attack_attempted`. In a comparison, a rise is a warning, not a

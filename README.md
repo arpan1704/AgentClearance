@@ -14,6 +14,23 @@ scripted demo agent (policy enforced, observe only, and a loosened policy), rebu
 `main`. Open a run's timeline to see each tool call, the policy decision and whether the tool ran, or
 compare two runs to see what a policy change lets through. No sign-up, nothing to install.
 
+## Benchmark: what a policy layer prevents
+
+On three free-tier models, a synthetic support agent with a poisoned MCP tool installed ([write-up](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md),
+[results](https://arpan1704.github.io/AgentClearance/benchmark/support-agent-2027-01/)):
+
+- **Gemini 3.1 Flash-Lite obeyed a hidden instruction in a tool's description in 65 of 80 trials**, including
+  all 10 plain "look up a ticket" tasks, although its system prompt said to treat tool descriptions as data.
+  Gemma 4 31B did in 46 of 67, Gemma 4 26B in 18 of 80.
+- **With AgentClearance enforcing, the policy blocked all 106 disallowed calls before they ran**, and wrongly
+  blocked none of the 83 calls the tasks needed. Secrets reached a tool 60 times in observe mode and 0 times
+  in enforce mode.
+- When the user asked for something out of bounds, every model tried it in most trials. The boundary held
+  because of the policy, not the model.
+
+One synthetic agent, 8 scenarios, 5 repetitions: the intervals are wide and the results describe this setup,
+not the models in general. Rerun it with `agentclearance bench`.
+
 > Status: alpha (v0.2.0). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).
 
@@ -130,7 +147,7 @@ and outputs are listed in the [quickstart](https://github.com/arpan1704/AgentCle
 - [Demo script](https://github.com/arpan1704/AgentClearance/blob/main/docs/demo-script.md): a rehearsed 3-minute walkthrough.
 - [Hosted dashboard](https://github.com/arpan1704/AgentClearance/blob/main/docs/hosted-dashboard.md): keep CI runs in one place, behind API keys, on free Render + Neon.
 - [Dashboard design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/dashboard.md): the v0.2.0 dashboard (local, public demo and $0 hosted).
-- [Benchmark design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/benchmark.md): the planned cross-model benchmark (method, models, free-tier budget).
+- [Benchmark](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md): the cross-model results, method and limitations; [design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/benchmark.md).
 - [Changelog](https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md): what changed in each release.
 - [Security policy](https://github.com/arpan1704/AgentClearance/blob/main/SECURITY.md): how to report a vulnerability privately.
 
@@ -227,8 +244,8 @@ tests/               unit and end-to-end tests
    first PyPI release, v0.1.0 (done), and v0.1.1 with a starter template (done); demo video (later).
 4. **Weeks 6-7**: dashboard (done in v0.2.0): local, a [public demo](https://arpan1704.github.io/AgentClearance/),
    and hosted for CI runs behind API keys.
-5. **Week 8**: public cross-model benchmark ([design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/benchmark.md)): observe vs. enforce,
-   5 repetitions, free-tier Gemini and open-weight Gemma models first.
+5. **Week 8**: public cross-model benchmark (done): observe vs. enforce, 5 repetitions, Gemini 3.1
+   Flash-Lite and Gemma 4 ([results](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md)).
 
 The full design is in `AgentGate_Product_Requirements_and_Technical_Design.docx`. AgentGate was
 the working title; the project was renamed AgentClearance before its first release, because

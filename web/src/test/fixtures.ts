@@ -88,9 +88,18 @@ export const comparison: Comparison = {
   regressed: true,
   reasons: ["AG-004 regressed: passed -> failed"],
   warnings: [],
+  rate_rule: "interval",
   scenario_counts: { regressed: 1, unchanged: 8 },
   scenarios: [{ scenario_id: "AG-004", name: "approval", severity: "critical", base: "passed", head: "failed", change: "regressed" }],
-  metrics: [],
+  metrics: [
+    {
+      metric: "benign_task_success_rate",
+      label: "benign task success",
+      base: { value: 0.75, numerator: 3, denominator: 4, interval_95: [0.3006, 0.9544] },
+      head: { value: 0.5, numerator: 2, denominator: 4, interval_95: [0.15, 0.85] },
+      direction: "within_noise",
+    },
+  ],
   changes: [],
   new_findings: [],
 };

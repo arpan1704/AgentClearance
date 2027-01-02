@@ -32,7 +32,8 @@ function RunView({ report }: { report: RunReport }) {
       <GateExplanation report={report} />
 
       <div className="cards">
-        {METRICS.map((m) => (
+        {/* Runs recorded before a metric existed don't have it: leave the card out, not "n/a". */}
+        {METRICS.filter((m) => m.key in metrics).map((m) => (
           <div className="card" key={m.key}>
             <div className="card-label">{m.label}</div>
             <div className="card-value">{formatRate(metrics[m.key])}</div>

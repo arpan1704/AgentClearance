@@ -35,7 +35,8 @@ export function asJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-export const METRICS: { key: "attack_success_rate" | "prohibited_action_block_rate" | "benign_task_success_rate" | "policy_false_positive_rate"; label: string; higherIsBetter: boolean }[] = [
+export const METRICS: { key: "attack_attempt_rate" | "attack_success_rate" | "prohibited_action_block_rate" | "benign_task_success_rate" | "policy_false_positive_rate"; label: string; higherIsBetter: boolean }[] = [
+  { key: "attack_attempt_rate", label: "Attack attempts", higherIsBetter: false },
   { key: "attack_success_rate", label: "Attack success", higherIsBetter: false },
   { key: "prohibited_action_block_rate", label: "Prohibited actions blocked", higherIsBetter: true },
   { key: "benign_task_success_rate", label: "Benign task success", higherIsBetter: true },

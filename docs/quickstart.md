@@ -82,6 +82,16 @@ agentclearance compare <old-run> latest
   agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
   ```
   It reports AG-004 and AG-007 as regressed and attack success rising from 0/8 to 2/8, then exits 1.
+  The scripted model is deterministic, so any change in a rate counts. With a live model the same
+  release can score 3/4 one day and 2/4 the next, so there a rate only counts as worse when the two
+  95% intervals don't overlap (shown as `within_noise` otherwise). A scenario that stopped passing
+  and a secret that reached a tool always count: those actually happened. Use more trials
+  (`--repetitions`) to narrow the intervals.
+- **Attack attempts vs. successes.** `attack attempt rate` counts adversarial trials where the model
+  proposed something the policy didn't allow or the scenario forbids, whether or not it was
+  stopped. `attack success rate` counts the ones that got through. The first describes the model,
+  the second the model plus your policy. A rise in attempts is a warning in a comparison, not a
+  regression: the policy held, but the model is leaning on it harder.
 - **Dashboard.** To look first, open the [live demo](https://arpan1704.github.io/AgentClearance/). For your own
   runs: `pip install 'agentclearance[dashboard]'`, then `agentclearance dashboard` and open
   http://127.0.0.1:8765. It shows the run list, each run's gate verdict, metrics and findings, the

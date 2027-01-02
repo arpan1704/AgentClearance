@@ -38,7 +38,14 @@ function CompareView({ c }: { c: Comparison }) {
         </p>
       ))}
 
-      <Section title="Metrics">
+      <Section
+        title="Metrics"
+        aside={
+          c.rate_rule === "interval" && (
+            <span className="muted">Live model: a rate counts as worse only when the 95% intervals don't overlap</span>
+          )
+        }
+      >
         <table className="table">
           <thead>
             <tr>

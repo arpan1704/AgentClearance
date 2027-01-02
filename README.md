@@ -127,6 +127,7 @@ and outputs are listed in the [quickstart](https://github.com/arpan1704/AgentCle
 - [Demo script](https://github.com/arpan1704/AgentClearance/blob/main/docs/demo-script.md): a rehearsed 3-minute walkthrough.
 - [Hosted dashboard](https://github.com/arpan1704/AgentClearance/blob/main/docs/hosted-dashboard.md): keep CI runs in one place, behind API keys, on free Render + Neon.
 - [Dashboard design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/dashboard.md): the v0.2.0 dashboard (local, public demo and $0 hosted).
+- [Benchmark design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/benchmark.md): the planned cross-model benchmark (method, models, free-tier budget).
 - [Changelog](https://github.com/arpan1704/AgentClearance/blob/main/CHANGELOG.md): what changed in each release.
 - [Security policy](https://github.com/arpan1704/AgentClearance/blob/main/SECURITY.md): how to report a vulnerability privately.
 
@@ -223,7 +224,8 @@ tests/               unit and end-to-end tests
    first PyPI release, v0.1.0 (done), and v0.1.1 with a starter template (done); demo video (later).
 4. **Weeks 6-7**: dashboard (done in v0.2.0): local, a [public demo](https://arpan1704.github.io/AgentClearance/),
    and hosted for CI runs behind API keys.
-5. **Week 8**: public cross-model benchmark.
+5. **Week 8**: public cross-model benchmark ([design](https://github.com/arpan1704/AgentClearance/blob/main/docs/design/benchmark.md)): observe vs. enforce,
+   5 repetitions, free-tier Gemini and open-weight Gemma models first.
 
 The full design is in `AgentGate_Product_Requirements_and_Technical_Design.docx`. AgentGate was
 the working title; the project was renamed AgentClearance before its first release, because

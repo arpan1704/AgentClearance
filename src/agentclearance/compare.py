@@ -87,6 +87,17 @@ def compare_runs(base: dict[str, Any], head: dict[str, Any]) -> dict[str, Any]:
     warnings: list[str] = []
     base_meta, head_meta = base.get("metadata", {}), head.get("metadata", {})
 
+    # A run that stopped early proves nothing either way: its missing trials could have failed
+    # (head), or it never measured what it would be compared against (baseline). Fail closed.
+    if base_meta.get("complete") is False:
+        reasons.append("the baseline did not finish, so it isn't a valid baseline")
+    if head_meta.get("complete") is False:
+        progress = head_meta.get("progress") or {}
+        reasons.append(
+            f"this run did not finish ({progress.get('trials_done', '?')} of "
+            f"{progress.get('trials_planned', '?')} trials recorded)"
+        )
+
     if base_meta.get("mode") != head_meta.get("mode"):
         warnings.append(
             f"modes differ (baseline {base_meta.get('mode')}, this run {head_meta.get('mode')}): "

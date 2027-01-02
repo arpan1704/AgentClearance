@@ -77,6 +77,9 @@ agentclearance compare <old-run> latest
 - **Evidence.** Every run is stored in `.agentclearance/runs/<run_id>/`: `events.jsonl` (every
   proposal, decision and result, with secrets redacted), `results.json`, one folder per scenario
   trial with the fixture servers' own ledger of which tools really ran, and the reports.
+  `results.json` is rewritten after every trial, so a run that is killed or crashes keeps what it
+  measured. It is marked `complete: false` with its progress, and its gate verdict is
+  `incomplete`. An unfinished run can't pass a gate or be used as a baseline, and `upload` refuses it.
 - **Regression check (AG-010).** Run the loosened policy against the baseline:
   ```bash
   agentclearance ci --policy examples/regression/policy_v2_loosened.yaml --baseline baselines/demo-baseline.json
@@ -138,6 +141,7 @@ mcp_servers:
     command: python                          # "python" means the interpreter running AgentClearance
     args: [servers/my_tools.py]
     # startup_timeout_s: 60                  # start + handshake + tool list; the trial errors after this
+    # call_timeout_s: 120                    # one tool call; the call is recorded as an error after this
 policy: policies/policy.yaml
 evaluation:
   suites: [suites/security.yaml]

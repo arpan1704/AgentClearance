@@ -424,3 +424,20 @@ def test_hsts_only_in_hosted_mode(store, runs):
     assert hosted.get("/api/v1/health").headers["strict-transport-security"] == "max-age=31536000"
     local = TestClient(create_app(FileRunStore(runs), static_dir=None))
     assert "strict-transport-security" not in local.get("/api/v1/health").headers
+
+
+def test_an_unfinished_run_is_never_uploaded(runs):
+    # G-19: uploads are immutable per run id, so a partial upload could never be corrected.
+    good = _bundle(runs, A)
+    results = json.loads((runs / A / "results.json").read_text(encoding="utf-8"))
+    results["metadata"].update(complete=False, progress={"trials_done": 2, "trials_planned": 9})
+    (runs / A / "results.json").write_text(json.dumps(results), encoding="utf-8")
+    with pytest.raises(BundleError, match=r"did not finish \(2 of 9 trials recorded\); only finished runs"):
+        _bundle(runs, A)
+
+    # The server checks too, whatever the client did.
+    tampered = json.loads(json.dumps(good))
+    tampered["results"]["metadata"]["complete"] = False
+    tampered["sha256"] = bundle_sha256(tampered["results"], tampered["events"])
+    with pytest.raises(ValueError, match="only finished runs can be uploaded"):
+        UploadBundle.model_validate(tampered)

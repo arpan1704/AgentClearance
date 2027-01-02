@@ -15,6 +15,12 @@ configuration and scenario formats.
 - `mcp_servers[].startup_timeout_s` (default 60): a server that doesn't start, finish the MCP
   handshake and list its tools in time errors the trial with a message naming the server, instead
   of hanging the run.
+- `mcp_servers[].call_timeout_s` (default 120): a tool call that doesn't answer in time is recorded
+  as an error (it may have run) and the model is told it failed; the session stays usable.
+- `results.json` is written after every trial, atomically, with `metadata.complete` and
+  `metadata.progress`. A run that dies keeps its partial results; their gate verdict is
+  `incomplete`, a comparison involving one fails, and `upload` refuses them. The dashboard shows
+  runs in progress.
 
 ### Changed
 - Comparisons involving a live model count a rate as better or worse only when the 95% intervals
@@ -25,6 +31,7 @@ configuration and scenario formats.
 ### Fixed
 - CLI errors raised inside the MCP client's task groups now show the real cause instead of
   "unhandled errors in a TaskGroup".
+- The CLI's comparison output now lists why a comparison regressed.
 
 ## [0.2.0] - 2027-01-02
 

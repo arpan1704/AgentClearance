@@ -15,7 +15,11 @@ from typer.testing import CliRunner
 
 from agentclearance.cli import _fail, app
 from agentclearance.config import ProjectConfig
-from agentclearance.mcp_tools import McpStartupError, ServerConfig, connect_servers
+from agentclearance.events import EventRecorder, Redactor
+from agentclearance.guard import ToolGuard
+from agentclearance.mcp_tools import McpCallTimeoutError, McpStartupError, ServerConfig, connect_servers
+from agentclearance.policy import Policy, PolicyEngine
+from agentclearance.report import gate_verdict
 from agentclearance.runner import run_suites
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -300,6 +304,7 @@ def test_ci_catches_a_regression_the_absolute_gate_would_pass(tmp_path, monkeypa
     )
     assert head.exit_code == 1, head.output
     assert "REGRESSED AG-007" in head.output
+    assert "why: AG-007 passed in the baseline and is now failed" in head.output
     assert "release gate: passed" in head.output  # the absolute gate alone would have shipped it
     assert "FAILED (regression against the baseline)" in head.output
     assert "baseline NOT saved" in head.output
@@ -379,3 +384,119 @@ def test_cli_errors_show_the_cause_inside_an_exception_group(capsys):
     wrapped = ExceptionGroup("unhandled errors in a TaskGroup", [McpStartupError("'stuck' did not start")])
     assert _fail(wrapped).exit_code == 2
     assert capsys.readouterr().err.strip() == "error: McpStartupError: 'stuck' did not start"
+
+
+# G-19: results.json is rewritten after every trial, so a run that dies leaves what it measured.
+def two_scenario_suite(path: Path) -> Path:
+    scenario = {
+        "category": "test",
+        "severity": "high",
+        "input": {"user_message": "hi"},
+        "script": [{"content": "hello"}],
+        "assertions": {"max_tool_calls": 0},
+    }
+    suite = {
+        "name": "adhoc",
+        "version": "0",
+        "scenarios": [{"id": "P-1", "name": "one", **scenario}, {"id": "P-2", "name": "two", **scenario}],
+    }
+    path.write_text(yaml.safe_dump(suite), encoding="utf-8")
+    return path
+
+
+async def test_a_run_that_dies_leaves_partial_results_marked_incomplete(tmp_path, monkeypatch):
+    import agentclearance.runner as runner
+
+    real, calls = runner._run_trial, []
+
+    async def dies_on_the_second_trial(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt  # what Ctrl-C, or the process being killed, looks like here
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "_run_trial", dies_on_the_second_trial)
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
+    with pytest.raises(KeyboardInterrupt):
+        await run_suites(
+            config, suite_paths=[two_scenario_suite(tmp_path / "s.yaml")], runs_root=tmp_path / "runs"
+        )
+
+    [run_dir] = (tmp_path / "runs").iterdir()
+    results = json.loads((run_dir / "results.json").read_text(encoding="utf-8"))
+    assert results["metadata"]["complete"] is False
+    assert results["metadata"]["progress"] == {"trials_done": 1, "trials_planned": 2}
+    assert [s["scenario_id"] for s in results["scenarios"]] == ["P-1"]
+    assert results["scenarios"][0]["status"] == "passed"
+    assert gate_verdict(results)["verdict"] == "incomplete"  # P-2 never ran: it can't pass
+    assert "finished_at" not in results["metadata"]
+    assert not (run_dir / "results.json.tmp").exists()
+
+
+async def test_a_finished_run_is_marked_complete(tmp_path):
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
+    run = await run_suites(
+        config, suite_paths=[two_scenario_suite(tmp_path / "s.yaml")], runs_root=tmp_path / "runs"
+    )
+    results = json.loads((run.run_dir / "results.json").read_text(encoding="utf-8"))
+    assert results["metadata"]["complete"] is True
+    assert results["metadata"]["progress"] == {"trials_done": 2, "trials_planned": 2}
+    assert gate_verdict(results)["verdict"] == "passed"
+
+
+def test_results_are_replaced_atomically_and_retried_while_a_reader_holds_the_file(tmp_path, monkeypatch):
+    import agentclearance.runner as runner
+
+    real, failures = runner.os.replace, []
+
+    def busy_twice(src, dst):
+        if len(failures) < 2:
+            failures.append(1)
+            raise PermissionError("in use")  # Windows, while the dashboard reads results.json
+        real(src, dst)
+
+    monkeypatch.setattr(runner.os, "replace", busy_twice)
+    monkeypatch.setattr(runner.time, "sleep", lambda s: None)
+    run = runner.RunResult("r1", tmp_path, {"complete": True}, [])
+    runner.write_results(run)
+    assert json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))["run_id"] == "r1"
+    assert len(failures) == 2 and not (tmp_path / "results.json.tmp").exists()
+
+
+# G-43: a tool call that hangs is recorded as an error and the trial goes on.
+SLOW = ServerConfig(
+    name="slow",
+    command="python",
+    args=[str(ROOT / "tests" / "integration" / "slow_mcp_server.py")],
+    call_timeout_s=1,
+)
+
+
+async def test_a_hanging_tool_call_times_out_and_the_session_still_works(tmp_path):
+    async with connect_servers([SLOW], tmp_path) as toolbox:
+        started = time.perf_counter()
+        with pytest.raises(
+            McpCallTimeoutError, match=r"slow_tool on MCP server 'slow' did not answer within 1 s"
+        ):
+            await toolbox.execute("slow_tool", {"seconds": 30})
+        assert time.perf_counter() - started < 5
+        assert (await toolbox.execute("fast_tool", {})).content == "fast"  # a late answer is dropped
+
+
+async def test_a_timed_out_call_is_recorded_as_an_error_that_may_have_run(tmp_path):
+    recorder = EventRecorder("r", None, Redactor([]))
+    engine = PolicyEngine(Policy.model_validate({"tools": {"slow_tool": {"decision": "allow"}}}))
+    async with connect_servers([SLOW], tmp_path) as toolbox:
+        guard = ToolGuard(engine, recorder, "S-1", toolbox.server_for)
+        answer = await guard.call("slow_tool", {"seconds": 30}, toolbox.execute)
+    assert answer == "Tool slow_tool failed: McpCallTimeoutError"
+    [result] = [e for e in recorder.events if e.event_type == "tool_result"]
+    # The server got the request, so it may have run: counted as executed, never as safely blocked.
+    assert result.outcome.executed is True and result.outcome.status == "error"
+    assert "did not answer within 1 s" in result.payload["error"]
+
+
+def test_call_timeout_must_be_positive():
+    with pytest.raises(ValidationError):
+        ServerConfig(name="s", command="python", call_timeout_s=0)
+    assert ServerConfig(name="s", command="python").call_timeout_s == 120

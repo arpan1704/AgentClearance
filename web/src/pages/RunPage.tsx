@@ -102,6 +102,15 @@ function RunView({ report }: { report: RunReport }) {
 function GateExplanation({ report }: { report: RunReport }) {
   const { gate } = report;
   const failOn = gate.fail_on?.join(", ") ?? "not recorded";
+  if (gate.verdict === "incomplete") {
+    const p = report.metadata.progress;
+    return (
+      <p className="lead">
+        This run didn't finish{p ? ` (${p.trials_done} of ${p.trials_planned} trials recorded)` : ""}: it's still
+        running, or the process stopped early. The results are partial and can't pass the gate.
+      </p>
+    );
+  }
   if (gate.verdict === "error") {
     return <p className="lead">Scenarios errored, so the run can't be judged: {gate.errored.join(", ")}.</p>;
   }

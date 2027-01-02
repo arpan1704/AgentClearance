@@ -70,6 +70,7 @@ const TONE: Record<string, string> = {
   blocked_pending_approval: "warn",
   unavailable: "warn",
   unknown: "warn",
+  incomplete: "warn",
   critical: "bad",
   high: "warn",
 };

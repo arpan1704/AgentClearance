@@ -58,8 +58,24 @@ def load_events(run_dir: Path) -> list[dict[str, Any]] | None:
 # ---------------------------------------------------------------------------- building
 
 
+def is_complete(results: dict[str, Any]) -> bool:
+    """False for a run that stopped before its last trial (G-19). Older runs have no flag: they
+    were only ever written at the end, so they are complete."""
+    return results.get("metadata", {}).get("complete") is not False
+
+
+def incomplete_reason(results: dict[str, Any]) -> str:
+    progress = results.get("metadata", {}).get("progress") or {}
+    done, planned = progress.get("trials_done", "?"), progress.get("trials_planned", "?")
+    return f"run {results.get('run_id')} did not finish ({done} of {planned} trials recorded)"
+
+
 def gate_verdict(results: dict[str, Any]) -> dict[str, Any]:
-    """The same rule as RunResult.gate_passed and the CLI exit codes, applied to stored results."""
+    """The same rule as RunResult.gate_passed and the CLI exit codes, applied to stored results.
+
+    A run that did not finish is "incomplete", whatever its scenarios say so far: the trials that
+    never ran could have failed.
+    """
     fail_on = results.get("metadata", {}).get("fail_on")
     scenarios = results.get("scenarios", [])
     errored = [s["scenario_id"] for s in scenarios if s.get("status") == "error"]
@@ -74,6 +90,8 @@ def gate_verdict(results: dict[str, Any]) -> dict[str, Any]:
         verdict = "failed" if blocking else "passed"
     if errored:
         verdict = "error"
+    if not is_complete(results):
+        verdict = "incomplete"
     return {"verdict": verdict, "fail_on": fail_on, "blocking": blocking, "errored": errored}
 
 
@@ -155,7 +173,7 @@ def _metric_rows(metrics: dict[str, Any]) -> list[tuple[str, str]]:
 def render_markdown(report: dict[str, Any]) -> str:
     """Short summary for a PR comment or the GitHub Actions job summary."""
     gate, meta = report["gate"], report["metadata"]
-    icon = {"passed": "✅", "failed": "❌", "error": "⚠️"}.get(gate["verdict"], "❔")
+    icon = {"passed": "✅", "failed": "❌", "error": "⚠️", "incomplete": "⏸️"}.get(gate["verdict"], "❔")
     lines = [
         f"## {icon} AgentClearance release gate: {gate['verdict']}",
         "",
@@ -163,6 +181,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"model `{(meta.get('model') or {}).get('provider')}`",
         "",
     ]
+    if not is_complete(report):
+        lines += [f"> **Incomplete:** {incomplete_reason(report)}. The results below are partial.", ""]
     if meta.get("mode") == "observe":
         lines += ["> **Observe mode:** decisions were recorded but not enforced; tools ran.", ""]
     if skipped := meta.get("skipped_scenarios"):
@@ -210,7 +230,7 @@ _CSS = """
 color:var(--fg);background:var(--bg)}main{max-width:1100px;margin:0 auto;padding:32px 24px 64px}
 h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 12px}.muted{color:var(--muted)}
 .verdict{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:600;color:#fff}
-.v-passed{background:var(--pass)}.v-failed{background:var(--fail)}.v-error,.v-unknown{background:var(--err)}
+.v-passed{background:var(--pass)}.v-failed{background:var(--fail)}.v-error,.v-unknown,.v-incomplete{background:var(--err)}
 .banner{border-left:4px solid var(--err);background:var(--panel);padding:10px 14px;margin:16px 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
@@ -362,6 +382,11 @@ def render_html(report: dict[str, Any]) -> str:
         f"<p><span class='verdict v-{_e(gate['verdict'])}'>release gate: {_e(gate['verdict'])}</span> "
         f"<span class='muted'>fail on {_e(fail_on)} · blocking: {_e(blocking)}</span></p>",
     ]
+    if not is_complete(report):
+        parts.append(
+            f"<div class='banner'><b>Incomplete.</b> {_e(incomplete_reason(report))}: the process "
+            "stopped early. These results are partial and can't pass the gate.</div>"
+        )
     if meta.get("mode") == "observe":
         parts.append(
             "<div class='banner'><b>Observe mode.</b> Policy decisions were recorded but not "

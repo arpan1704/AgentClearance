@@ -64,6 +64,7 @@ export function RunsPage() {
             <option value="passed">passed</option>
             <option value="failed">failed</option>
             <option value="error">error</option>
+            <option value="incomplete">incomplete</option>
           </select>
         </label>
         <span className="spacer" />

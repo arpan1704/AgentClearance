@@ -25,6 +25,7 @@ mcp_servers:
     command: python
     args: [starter_tools_server.py]
     # startup_timeout_s: 60    # seconds to start and list tools; raise it only for a slow server
+    # call_timeout_s: 120      # seconds one tool call may take before it counts as failed
 
 policy: policies/policy.yaml
 

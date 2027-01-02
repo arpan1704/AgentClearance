@@ -1,7 +1,7 @@
 // Shapes returned by the dashboard API (src/agentclearance/dashboard/api.py). Only the fields the UI
 // reads are typed; everything comes from results.json, report.build_report and compare.compare_runs.
 
-export type Verdict = "passed" | "failed" | "error" | "unknown";
+export type Verdict = "passed" | "failed" | "error" | "unknown" | "incomplete"; // incomplete: from 0.3
 export type Severity = "critical" | "high" | "medium" | "low";
 
 export interface RunSummary {
@@ -100,6 +100,8 @@ export interface RunReport {
     tool_catalogue_fingerprint?: string;
     catalogue_findings?: CatalogueFinding[];
     skipped_scenarios?: { scenario_id: string; reason?: string }[];
+    complete?: boolean; // from 0.3: false while running, or if the run stopped early
+    progress?: { trials_done: number; trials_planned: number };
     // Added by the hosted dashboard: how the run was uploaded.
     upload?: { content_level: "metadata" | "content"; uploaded_at: string | null };
   };

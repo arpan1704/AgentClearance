@@ -408,3 +408,19 @@ def test_server_cli_keys(tmp_path, monkeypatch):
     assert "revoked" in runner.invoke(server_app, ["list-keys"]).output
     monkeypatch.delenv("DATABASE_URL")
     assert runner.invoke(server_app, ["migrate"]).exit_code == 2
+
+
+def test_server_cli_explains_database_errors_in_one_line(monkeypatch):
+    # A port nothing listens on: the driver fails fast, and the message must not echo the password.
+    monkeypatch.setenv("DATABASE_URL", "postgresql://ci:do-not-print-me@127.0.0.1:1/dashboard")
+    result = CliRunner().invoke(server_app, ["migrate"])
+    assert result.exit_code == 2
+    assert "error: can't use the database:" in result.output and "hint:" in result.output
+    assert "do-not-print-me" not in result.output and "Traceback" not in result.output
+
+
+def test_hsts_only_in_hosted_mode(store, runs):
+    hosted = TestClient(create_app(store, static_dir=None, keys=store))
+    assert hosted.get("/api/v1/health").headers["strict-transport-security"] == "max-age=31536000"
+    local = TestClient(create_app(FileRunStore(runs), static_dir=None))
+    assert "strict-transport-security" not in local.get("/api/v1/health").headers

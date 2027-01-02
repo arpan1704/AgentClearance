@@ -31,17 +31,27 @@ agentclearance upload latest --dry-run --out bundle.json
 
 ## Set it up
 
-You need a GitHub account, and you create two free accounts (Neon and Render). About 20 minutes.
+You need a GitHub account, and you create two free accounts (Neon and Render). About 20 minutes,
+most of it waiting for the first build. Render deploys from a GitHub repository you own, so **fork
+this repository first** (or use your own copy of it).
 
 ### 1. The database (Neon)
 
-1. Sign up at neon.tech and create a project (any name, the region nearest to you).
-2. Copy the connection string (**Connect** → the `postgresql://...` URL, with `sslmode=require`). It
-   contains a password: keep it out of files, chat and the repository.
+1. Sign up at neon.tech and create a project: any name, and the region nearest to you. If it offers
+   extras (auth, storage, functions, AI gateway, realtime), choose **Just Postgres**: the dashboard
+   needs nothing else.
+2. Copy the connection string (**Connect**, or **Copy connection string** during onboarding). It
+   looks like `postgresql://user:password@ep-....neon.tech/neondb?sslmode=require...`.
+   - If the host part contains **`-pooler`**, delete just `-pooler` to get the direct connection.
+     It's the simplest choice for one small server (pooling off, if the dialog offers a toggle).
+   - It contains the password: keep it out of files, chat and the repository. Don't use an
+     onboarding option that writes it into your project (such as an `.env` file).
 
 ### 2. Tables and keys (on your machine)
 
-Install the server extra, then give the connection string to this terminal only:
+Install the server extra (0.2.0 or later), then give the connection string to this terminal only.
+From a clone of the repository, run the same commands with `uv run` in front
+(`uv run agentclearance-server migrate`), from the repository folder.
 
 ```bash
 pip install 'agentclearance[server]'
@@ -52,17 +62,28 @@ agentclearance-server create-key ci-upload --scope write   # for CI: prints the 
 agentclearance-server create-key me --scope read           # for you, to view the runs
 ```
 
-Each key is shown once and stored only as a SHA-256 hash. A write key can only upload, and a read
+`migrate` prints `database schema at version 1`. If it says it can't resolve the host right after
+you created the database, wait a minute and try again (on Windows, `ipconfig /flushdns` first): a new
+Neon host can take a moment to be found.
+
+Each key is shown once and stored only as a SHA-256 hash. Save both somewhere private, such as a
+password manager. A write key can only upload, and a read
 key can only read. `agentclearance-server list-keys` shows names and dates. `revoke-key NAME`
 revokes a key immediately.
 
 ### 3. The service (Render)
 
-1. Sign up at render.com with GitHub and allow access to the repository.
-2. **New → Blueprint**, pick the repository. Render reads [render.yaml](../render.yaml): one free web
-   service built from [deploy/Dockerfile](../deploy/Dockerfile).
-3. When it asks for `DATABASE_URL`, paste the Neon connection string.
-4. Wait for the first deploy (several minutes), then open `https://<service>.onrender.com/api/v1/health`.
+1. Sign up at render.com with GitHub. When GitHub asks which repositories Render may see, choose
+   only your fork.
+2. If onboarding asks where to start, choose **New project** (not "migrate"). Then **New →
+   Blueprint** and pick the repository. Render reads [render.yaml](../render.yaml): one free web
+   service built from [deploy/Dockerfile](../deploy/Dockerfile). Don't fill in a plain "Web Service"
+   form instead: the blueprint sets Docker, the free plan, the health check and the prompt below.
+3. When it asks for `DATABASE_URL`, paste the same connection string as in step 2.
+4. Wait for the first deploy (several minutes). The log ends with `database schema at version 1`
+   and `AgentClearance hosted dashboard on 0.0.0.0:...`. Then open
+   `https://<service>.onrender.com/api/v1/health`: it answers `{"status": "ok", ...}`, and
+   `/api/v1/runs` answers `auth_required`.
 
 Every start runs `agentclearance-server migrate` (safe to repeat), then serves on Render's `$PORT`.
 A free service sleeps after about 15 idle minutes and takes about a minute to wake. `upload` waits
@@ -70,7 +91,15 @@ for it and retries.
 
 ### 4. Upload from CI
 
-In the GitHub repository settings:
+In the GitHub repository settings, or with the GitHub CLI (`gh secret set` asks for the value
+without showing it):
+
+```bash
+gh variable set AGENTCLEARANCE_URL --body "https://<service>.onrender.com"
+gh secret set AGENTCLEARANCE_API_KEY   # paste the write key
+```
+
+Or in the browser:
 
 - **Secrets and variables → Actions → Secrets**: `AGENTCLEARANCE_API_KEY` = the write key.
 - **Variables**: `AGENTCLEARANCE_URL` = `https://<service>.onrender.com`.
@@ -95,7 +124,8 @@ Use **Forget key** to remove it sooner.
 
 ## Security notes
 
-- Keys go only over HTTPS. `upload` refuses `http://` except to this machine.
+- Keys go only over HTTPS. `upload` refuses `http://` except to this machine, and the hosted pages
+  send `Strict-Transport-Security`, so browsers never fall back to plain HTTP.
 - Every read needs a read key, and every upload needs a write key. Each key is rate-limited
   (300 reads a minute, 30 uploads per 10 minutes).
 - Uploads are limited to 5 MB. They are validated (run ID format, event ownership, SHA-256 of the

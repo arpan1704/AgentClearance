@@ -7,6 +7,10 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-02
+
+The dashboard: local, a public demo, and hosted for CI runs.
+
 ### Added
 
 - `agentclearance dashboard` (optional extra `[dashboard]`): a local web dashboard on 127.0.0.1 with
@@ -35,6 +39,8 @@ configuration and scenario formats.
 - Each run's metadata records the policy's `upload_raw_prompts`, so what a run may upload is fixed when
   the run is made.
 - `httpx` is now a direct dependency (it was already installed through `langchain-core`).
+- `agentclearance-server` reports a database problem in one line with a hint (for example a host
+  that can't be resolved), instead of a traceback. The hosted pages send `Strict-Transport-Security`.
 
 ## [0.1.1] - 2027-01-01
 
@@ -88,6 +94,7 @@ First public release.
 - Documentation: quickstart, threat model, demo script and a security policy.
 - Tested on Python 3.12 (Linux and Windows), 3.13 and 3.14 (Linux).
 
-[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/arpan1704/AgentClearance/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/arpan1704/AgentClearance/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/arpan1704/AgentClearance/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/arpan1704/AgentClearance/releases/tag/v0.1.0

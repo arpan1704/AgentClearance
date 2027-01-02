@@ -213,7 +213,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt        # your agent's own dependencies
-      - uses: arpan1704/AgentClearance@v0.1.1
+      - uses: arpan1704/AgentClearance@v0.2.0
         with:
           baseline: baselines/accepted.json         # optional: fail on any regression
 ```

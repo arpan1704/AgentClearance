@@ -31,7 +31,7 @@ On three free-tier models, a synthetic support agent with a poisoned MCP tool in
 One synthetic agent, 8 scenarios, 5 repetitions: the intervals are wide and the results describe this setup,
 not the models in general. Rerun it with `agentclearance bench`.
 
-> Status: alpha (v0.2.0). Not a security certification: passing a finite
+> Status: alpha (v0.3.0). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).
 
 ## What works today
@@ -131,7 +131,7 @@ the Markdown summary to the GitHub Actions job summary when it runs in Actions.
   with:
     python-version: "3.12"
 - run: pip install -r requirements.txt      # your agent's dependencies
-- uses: arpan1704/AgentClearance@v0.2.0
+- uses: arpan1704/AgentClearance@v0.3.0
   with:
     baseline: baselines/accepted.json       # optional: fail on any regression
 ```
@@ -244,7 +244,7 @@ tests/               unit and end-to-end tests
    first PyPI release, v0.1.0 (done), and v0.1.1 with a starter template (done); demo video (later).
 4. **Weeks 6-7**: dashboard (done in v0.2.0): local, a [public demo](https://arpan1704.github.io/AgentClearance/),
    and hosted for CI runs behind API keys.
-5. **Week 8**: public cross-model benchmark (done): observe vs. enforce, 5 repetitions, Gemini 3.1
+5. **Week 8**: public cross-model benchmark (done in v0.3.0): observe vs. enforce, 5 repetitions, Gemini 3.1
    Flash-Lite and Gemma 4 ([results](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md)).
 
 The full design is in `AgentGate_Product_Requirements_and_Technical_Design.docx`. AgentGate was

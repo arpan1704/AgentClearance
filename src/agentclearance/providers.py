@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import os
+import time
 from typing import Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -61,6 +62,42 @@ class ScriptedChatModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
+_limiter_wait_s = 0.0
+
+
+def limiter_wait_total() -> float:
+    """Seconds spent, process-wide, waiting in our own rate limiters so far.
+
+    LangChain starts a model call's callback before it waits in the rate limiter, so a call's
+    start-to-end time includes our own throttling. The recorder subtracts the wait that accrued
+    during the call (G-44). Exact because a run makes one model call at a time.
+    """
+    return _limiter_wait_s
+
+
+class _TimedRateLimiter(InMemoryRateLimiter):
+    """InMemoryRateLimiter that also adds up how long callers waited for a token."""
+
+    def acquire(self, *, blocking: bool = True) -> bool:
+        started = time.perf_counter()
+        try:
+            return super().acquire(blocking=blocking)
+        finally:
+            _add_wait(time.perf_counter() - started)
+
+    async def aacquire(self, *, blocking: bool = True) -> bool:
+        started = time.perf_counter()
+        try:
+            return await super().aacquire(blocking=blocking)
+        finally:
+            _add_wait(time.perf_counter() - started)
+
+
+def _add_wait(seconds: float) -> None:
+    global _limiter_wait_s
+    _limiter_wait_s += seconds
+
+
 @functools.cache
 def shared_rate_limiter(requests_per_minute: float) -> BaseRateLimiter:
     """One limiter per rate for the whole process.
@@ -68,7 +105,7 @@ def shared_rate_limiter(requests_per_minute: float) -> BaseRateLimiter:
     A fresh model is built for every trial, so a limiter created per model would start with a full
     budget each time and the run as a whole would exceed the provider's per-minute quota.
     """
-    return InMemoryRateLimiter(
+    return _TimedRateLimiter(
         requests_per_second=requests_per_minute / 60, check_every_n_seconds=0.1, max_bucket_size=1
     )
 

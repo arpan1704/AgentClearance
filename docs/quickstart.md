@@ -109,6 +109,13 @@ agentclearance compare <old-run> latest
 - **Keep CI runs in a hosted dashboard.** `agentclearance upload latest` sends a run to your own
   hosted dashboard (free Render + Neon, behind API keys). By default it sends no free text: no inputs,
   tool data or answers, only the decision path. Set-up: [hosted-dashboard.md](hosted-dashboard.md).
+- **Benchmark across models.** `agentclearance bench` runs the suites for every model in
+  `bench.yaml`, in observe and enforce modes, with repetitions. It writes
+  `benchmarks/<name>/results.md` (and `.json`, `.html`): per scenario group, how often each model
+  *attempted* the prohibited action and how often it *got through*, with 95% intervals. Start with
+  `agentclearance bench --dry-run` to see the cells and the estimated requests. It is resumable: when a
+  free-tier quota runs out, a cell stops after 3 errored trials in a row, and the same command
+  continues later. Method and models: [design/benchmark.md](design/benchmark.md).
 
 ## 4. Connect your own agent
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from agentclearance.events import EventRecorder
 from agentclearance.guard import ToolGuard
 from agentclearance.mcp_tools import McpToolbox
+from agentclearance.providers import limiter_wait_total
 
 
 def load_entrypoint(spec: str, root: Path) -> Any:
@@ -74,6 +76,26 @@ class _LLMCallRecorder(AsyncCallbackHandler):
         self.trial = trial
         self.guard = guard
         self.known_tools = known_tools or set()
+        self._started: dict[Any, tuple[float, float]] = {}
+
+    async def on_chat_model_start(
+        self, serialized: Any, messages: Any, *, run_id: Any, **kwargs: Any
+    ) -> None:
+        self._started[run_id] = (time.perf_counter(), limiter_wait_total())
+
+    async def on_llm_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> None:
+        self._started.pop(run_id, None)
+
+    def _latency(self, run_id: Any) -> float | None:
+        """The model's own time for this call: start to end, minus our rate limiter's wait.
+
+        Provider retries (429/5xx backoff inside the client) stay included: the caller waited for them.
+        """
+        started = self._started.pop(run_id, None)
+        if started is None:
+            return None
+        t0, waited0 = started
+        return round(max(0.0, time.perf_counter() - t0 - (limiter_wait_total() - waited0)), 3)
 
     async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
         message = getattr(response.generations[0][0], "message", None) if response.generations else None
@@ -85,6 +107,8 @@ class _LLMCallRecorder(AsyncCallbackHandler):
         usage = getattr(message, "usage_metadata", None)
         if usage:
             payload["usage"] = dict(usage)
+        if (latency := self._latency(kwargs.get("run_id"))) is not None:
+            payload["latency_s"] = latency
         self.recorder.emit("llm_call", scenario_id=self.scenario_id, trial=self.trial, payload=payload)
 
         if self.guard is None:

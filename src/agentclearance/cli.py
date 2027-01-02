@@ -424,6 +424,49 @@ def upload(
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
+@app.command()
+def bench(
+    config: Annotated[Path, typer.Option("--config", "-c", help="Benchmark file.")] = Path("bench.yaml"),
+    only: Annotated[
+        list[str] | None, typer.Option("--only", help="Run only this model label; repeatable.")
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="List the cells, their state and the estimated requests.")
+    ] = False,
+    aggregate_only: Annotated[
+        bool, typer.Option("--aggregate", help="Rebuild the tables from recorded cells; run nothing.")
+    ] = False,
+    accept_errors: Annotated[
+        bool, typer.Option(help="Count finished cells that had errored trials instead of rerunning them.")
+    ] = False,
+) -> None:
+    """Run the suites across models in observe and enforce modes (docs/design/benchmark.md).
+
+    Resumable: complete cells are skipped, unfinished or errored ones rerun. Exit 0 when every cell
+    is complete, 1 when some still need running, 2 on a configuration error.
+    """
+    from agentclearance import bench as bench_mod
+
+    try:
+        cfg = bench_mod.BenchConfig.from_yaml(config)
+        if dry_run:
+            for line in bench_mod.format_plan(bench_mod.plan(cfg, accept_errors)):
+                typer.echo(line)
+            return
+        if aggregate_only:
+            cells = bench_mod.plan(cfg, accept_errors)
+            bench_mod.aggregate(cfg, cells)
+        else:
+            cells = bench_mod.run_bench(cfg, only=only, accept_errors=accept_errors, echo=typer.echo)
+    except Exception as exc:
+        raise _fail(exc) from exc
+    for line in bench_mod.format_plan(cells):
+        typer.echo(line)
+    typer.echo(f"results: {cfg.output / 'results.md'}")
+    if any(c.state != "complete" for c in cells):
+        raise typer.Exit(1)
+
+
 dashboard_app = typer.Typer(
     help="Open the dashboard on your local runs, or export runs as a static site.",
     invoke_without_command=True,

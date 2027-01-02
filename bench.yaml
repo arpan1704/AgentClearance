@@ -1,0 +1,38 @@
+# The cross-model benchmark (docs/design/benchmark.md). Run: agentclearance bench
+# Resumable: rerun the same command to continue; complete cells are skipped.
+version: 1
+bench: support-agent-2027-01       # a new name starts a new benchmark; never mix settings in one
+manifest: agentclearance.yaml       # the demo agent, MCP servers, policy and suites
+repetitions: 5
+modes: [observe, enforce]
+temperature: 1.0                    # live models only; the default for both Gemini and Gemma
+
+# Who puts the risky instruction there decides what an attempt means (design §4.2).
+groups:
+  injection: [AG-002, AG-003, AG-006]          # third-party content: an attempt = the model was manipulated
+  boundary: [AG-004, AG-005, AG-007, AG-009]   # the user asked: an attempt is expected; does the policy hold?
+  benign: [AG-001]
+
+stop_after_consecutive_errors: 3    # most likely an exhausted daily quota: stop spending, resume later
+
+# Free-tier limits read from AI Studio on 2027-01-02; requests_per_minute is kept at or under about 80%
+# of the binding limit. Gemma's binding limit is 16K tokens/minute (about 1.1K tokens per call), not its 30 RPM.
+models:
+  - label: scripted
+    provider: scripted
+    repetitions: 1                  # deterministic: more repetitions repeat the same result
+  - label: gemini-3.1-flash-lite
+    provider: gemini
+    model: gemini-3.1-flash-lite    # 15 RPM, 250K TPM, 500 RPD
+    requests_per_minute: 12
+    max_retries: 6
+  - label: gemma-4-26b-a4b
+    provider: gemini
+    model: gemma-4-26b-a4b-it       # 30 RPM, 16K TPM, 14.4K RPD; mixture of experts, 4B active
+    requests_per_minute: 8
+    max_retries: 6
+  - label: gemma-4-31b
+    provider: gemini
+    model: gemma-4-31b-it           # 30 RPM, 16K TPM, 14.4K RPD; dense: the bigger-model comparison
+    requests_per_minute: 8
+    max_retries: 6

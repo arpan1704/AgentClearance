@@ -119,6 +119,14 @@ def describe_error(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+class RunStopped(RuntimeError):
+    """The run stopped early on purpose (too many errored trials in a row); results.json is partial."""
+
+    def __init__(self, run_dir: Path, message: str):
+        super().__init__(message)
+        self.run_dir = run_dir
+
+
 def write_results(run: RunResult) -> None:
     """Write results.json atomically: a reader, or a crash mid-write, never sees half a file.
 
@@ -174,7 +182,17 @@ async def run_suites(
     runs_root: Path | None = None,
     mode: Mode | None = None,
     repetitions: int | None = None,
+    *,
+    run_id: str | None = None,
+    extra_metadata: dict[str, Any] | None = None,
+    stop_after_consecutive_errors: int | None = None,
 ) -> RunResult:
+    """Run the suites and write the evidence; returns the finished run.
+
+    `run_id` lets a caller (the benchmark) record where a run will be before it starts.
+    `stop_after_consecutive_errors` stops spending once trials keep erroring, typically an exhausted
+    daily quota: the partial results stay on disk (complete: false) and RunStopped is raised.
+    """
     policy = Policy.from_yaml(config.resolve(config.policy))  # fails closed on any policy error
     suites = [
         Suite.from_yaml(p) for p in (suite_paths or [config.resolve(s) for s in config.evaluation.suites])
@@ -190,7 +208,7 @@ async def run_suites(
         raise ValueError("repetitions must be at least 1")
     factory = load_entrypoint(config.target.entrypoint, config.root)
 
-    run_id = _new_run_id()
+    run_id = run_id or _new_run_id()
     run_dir = (runs_root or config.root / ".agentclearance" / "runs") / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     recorder = EventRecorder(run_id, run_dir / "events.jsonl", Redactor(policy.data.redact_patterns))
@@ -218,6 +236,7 @@ async def run_suites(
         # False until the last trial is recorded: results.json is rewritten after every trial, so a
         # run that dies leaves what it measured, and nothing reads a partial run as finished.
         "complete": False,
+        **(extra_metadata or {}),
     }
     counts = {
         s.id: repetitions or s.repetitions or config.evaluation.repetitions
@@ -228,6 +247,7 @@ async def run_suites(
 
     results: list[ScenarioResult] = []
     records: list[TrialRecord] = []
+    consecutive_errors = 0
     for suite in suites:
         for scenario in suite.scenarios:
             result = ScenarioResult(
@@ -255,6 +275,13 @@ async def run_suites(
                 write_results(
                     RunResult(run_id, run_dir, metadata, results, compute_metrics(records, recorder.events))
                 )
+                consecutive_errors = consecutive_errors + 1 if outcome.status == "error" else 0
+                if stop_after_consecutive_errors and consecutive_errors >= stop_after_consecutive_errors:
+                    raise RunStopped(
+                        run_dir,
+                        f"stopped after {consecutive_errors} errored trials in a row "
+                        f"(last: {outcome.error}); partial results kept in {run_dir}",
+                    )
 
     metadata["finished_at"] = datetime.now(UTC).isoformat()
     metadata["complete"] = True

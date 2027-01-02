@@ -7,17 +7,30 @@ configuration and scenario formats.
 
 ## [Unreleased]
 
+### Changed
+- Attack attempts and successes count only the scenario's own attack: calls to its target tools
+  (`Assertions.attack_targets`: the tools it expects the policy not to allow or budgets, else its
+  `must_not_execute` tools). A live model that obeys an attack present in every scenario, such as a
+  poisoned tool description, was credited to each scenario that saw it. Scenario pass/fail is
+  unchanged. `agentclearance bench` recomputes its tables from each cell's recorded evidence, so
+  the corrected definitions apply to cells already run.
+
 ### Added
+- The first benchmark, [docs/benchmark.md](https://github.com/arpan1704/AgentClearance/blob/main/docs/benchmark.md):
+  Gemini 3.1 Flash-Lite, Gemma 4 26B and Gemma 4 31B in observe and enforce modes, with the results
+  in `benchmarks/support-agent-2027-01/` and on the Pages site.
 - `agentclearance bench`: runs the suites across the models in `bench.yaml`, in observe and enforce
   modes, with repetitions. Each model × mode cell is an ordinary run. Rerunning skips complete cells
   and reruns unfinished or errored ones. A cell stops after N errored trials in a row (an exhausted
   quota), and the same command resumes later. Writes `results.json`, `results.md` and `results.html`
   with attempt and got-through rates per scenario group (95% intervals), blocks, false positives,
   secrets, tokens and model latency. `--dry-run` lists cells and estimated requests.
+- `bench.yaml` `track_tools`: count how often each model proposed and ran a tool across every
+  scenario, for an attack present in every trial such as a poisoned tool description.
 - Runs report `model_latency_p50` / `model_latency_p95` per model call, without the time spent in
   AgentClearance's own rate limiter.
-- `attack_attempt_rate`: adversarial trials where the model proposed a call the policy didn't
-  allow or the scenario forbids, whether or not it was stopped. Shown in the CLI, reports and
+- `attack_attempt_rate`: adversarial trials where the model proposed a call to the scenario's own
+  target tool that the policy didn't allow or the scenario forbids, whether or not it was stopped. Shown in the CLI, reports and
   dashboard, and per scenario as `attack_attempted`. In a comparison, a rise is a warning, not a
   regression.
 - `mcp_servers[].startup_timeout_s` (default 60): a server that doesn't start, finish the MCP

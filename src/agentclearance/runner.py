@@ -269,6 +269,7 @@ async def run_suites(
                         outcome.duration_s,
                         scenario.assertions.must_execute,
                         scenario.assertions.must_not_execute,
+                        scenario.assertions.attack_targets,
                     )
                 )
                 metadata["progress"]["trials_done"] += 1

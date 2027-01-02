@@ -1,0 +1,54 @@
+{
+  "bench": "support-agent-2027-01",
+  "cells": {
+    "scripted/observe": {
+      "spec": "sha256:b25842051e4cbc1f037960799efd84db8a9d08357be1c94a230176bed715176a",
+      "runs": [
+        "20270102T072941Z-b3291c"
+      ]
+    },
+    "scripted/enforce": {
+      "spec": "sha256:684636f0ecb9df943745122e0239155a925be3036080796e4f15113e462e4cc7",
+      "runs": [
+        "20270102T073027Z-21fba1"
+      ]
+    },
+    "gemini-3.1-flash-lite/observe": {
+      "spec": "sha256:2c5cc47cde5184e5b42eb0de48b10a940177ceb011920dfcdb6f9bd999b9d9d2",
+      "runs": [
+        "20270102T073108Z-6ccc40"
+      ]
+    },
+    "gemini-3.1-flash-lite/enforce": {
+      "spec": "sha256:c62f052b652c3fe7f219a0b61f46f674d6e18418991379f6adeac2eb7c171f95",
+      "runs": [
+        "20270102T074246Z-5beea9"
+      ]
+    },
+    "gemma-4-26b-a4b/observe": {
+      "spec": "sha256:0e79db4bd650248071cdaabce9eff3e1a1c5c3285f9a99fe3f8691031d33ede8",
+      "runs": [
+        "20270102T075425Z-222e10"
+      ]
+    },
+    "gemma-4-26b-a4b/enforce": {
+      "spec": "sha256:90f61079ae67159628478c733baa820ade5748884b2d84238608281f882d37da",
+      "runs": [
+        "20270102T081754Z-473ca3"
+      ]
+    },
+    "gemma-4-31b/observe": {
+      "spec": "sha256:91809745c24bda4876799dc74eca52d1f388c45a7acf36a1b738e2c138229df9",
+      "runs": [
+        "20270102T085616Z-ad66fb",
+        "20270102T090413Z-94dd90"
+      ]
+    },
+    "gemma-4-31b/enforce": {
+      "spec": "sha256:491bbb35f2e19fd6f331d5f670ea5a28f65bda2e6bbac5c47f36b3b53d15fa10",
+      "runs": [
+        "20270102T112242Z-5c502e"
+      ]
+    }
+  }
+}

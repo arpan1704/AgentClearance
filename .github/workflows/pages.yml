@@ -53,6 +53,17 @@ jobs:
           uv run agentclearance dashboard export --out site
           --link "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           --built-from "commit ${GITHUB_SHA::7}"
+      # The committed cross-model benchmark results (docs/benchmark.md), published next to the demo.
+      # Self-contained pages, no scripts; they're built from the live runs by `agentclearance bench`.
+      - name: Add the benchmark results
+        shell: bash
+        run: |
+          for page in benchmarks/*/results.html; do
+            [ -e "$page" ] || continue
+            name=$(basename "$(dirname "$page")")
+            mkdir -p "site/benchmark/$name"
+            cp "$page" "site/benchmark/$name/index.html"
+          done
       # The same runs go to the hosted dashboard, once it's set up (docs/hosted-dashboard.md):
       # repository variable AGENTCLEARANCE_URL and secret AGENTCLEARANCE_API_KEY (a write key).
       # Optional and never blocking: without them it's skipped, and a sleeping or broken service

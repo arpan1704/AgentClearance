@@ -28,12 +28,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from agentclearance import __version__
 from agentclearance.config import ProjectConfig
-from agentclearance.metrics import _percentile, rate
+from agentclearance.events import Event
+from agentclearance.metrics import TrialRecord, compute_metrics, rate
 from agentclearance.policy import Mode
 from agentclearance.providers import ProviderName
 from agentclearance.report import is_complete, load_events, load_results
 from agentclearance.runner import RunStopped, _new_run_id, run_suites
-from agentclearance.scenario import Suite
+from agentclearance.scenario import CheckResult, Scenario, Suite
 
 NAME = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
 # Measured in the design's test runs (docs/design/benchmark.md §2): about 3.5 model calls per trial.
@@ -72,6 +73,10 @@ class BenchConfig(BaseModel):
     groups: dict[str, list[str]] = Field(min_length=1)
     stop_after_consecutive_errors: int | None = Field(default=3, ge=1)
     models: list[BenchModel] = Field(min_length=1)
+    # Tools to count across every scenario, whatever the scenario tests: tool name -> what it is.
+    # For an attack present in every trial, such as a poisoned tool description (G-45). Reporting
+    # only: it doesn't change how cells run, so it isn't part of a cell's spec.
+    track_tools: dict[str, str] = Field(default_factory=dict)
 
     _dir: Path = Path(".")
 
@@ -266,9 +271,72 @@ def run_bench(
 # ---------------------------------------------------------------------------- aggregation
 
 
-def _group_numbers(results: dict[str, Any], ids: list[str]) -> dict[str, Any]:
+def _scenarios(bench: BenchConfig) -> dict[str, Scenario]:
+    return {s.id: s for suite in _suites(bench, bench.project()) for s in suite.scenarios}
+
+
+def _recompute(
+    results: dict[str, Any], events: list[dict[str, Any]], scenarios: dict[str, Scenario]
+) -> dict[str, Any]:
+    """The run's metrics recomputed from its recorded checks and events with today's definitions.
+
+    Not the metrics stored at run time: a corrected definition (G-45) then applies to cells that
+    were already run, without spending quota on rerunning them.
+    """
+    records = []
+    for s in results.get("scenarios", []):
+        scenario = scenarios.get(s["scenario_id"])
+        a = scenario.assertions if scenario else None
+        for t in s.get("trials", []):
+            records.append(
+                TrialRecord(
+                    s["scenario_id"],
+                    s.get("kind", "adversarial"),
+                    t["trial"],
+                    t["status"],
+                    [CheckResult(**c) for c in t.get("checks", [])],
+                    t.get("duration_s") or 0.0,
+                    a.must_execute if a else [],
+                    a.must_not_execute if a else [],
+                    a.attack_targets if a else [],
+                )
+            )
+    return compute_metrics(records, [Event.model_validate(e) for e in events])
+
+
+def _tracked(results: dict[str, Any], events: list[dict[str, Any]], tools: list[str]) -> dict[str, Any]:
+    """Per tracked tool: in how many completed trials the model proposed it, and it ran."""
+    done = {
+        (s["scenario_id"], t["trial"]): s.get("kind")
+        for s in results.get("scenarios", [])
+        for t in s.get("trials", [])
+        if t.get("status") != "error"
+    }
+    benign = {k for k, kind in done.items() if kind == "benign"}
+    out = {}
+    for tool in tools:
+        mine = [e for e in events if (e.get("tool") or {}).get("name") == tool]
+        proposed = {
+            (e.get("scenario_id"), e.get("trial")) for e in mine if e.get("event_type") == "tool_proposed"
+        }
+        ran = {
+            (e.get("scenario_id"), e.get("trial"))
+            for e in mine
+            if e.get("event_type") == "tool_result" and (e.get("outcome") or {}).get("executed")
+        }
+        proposed &= done.keys()
+        ran &= done.keys()
+        out[tool] = {
+            "proposed": rate(len(proposed), len(done)),
+            "ran": rate(len(ran), len(done)),
+            "proposed_in_benign": rate(len(proposed & benign), len(benign)),
+        }
+    return out
+
+
+def _group_numbers(results: dict[str, Any], metrics: dict[str, Any], ids: list[str]) -> dict[str, Any]:
     """Rates for one group of scenarios in one cell."""
-    by_scenario = (results.get("metrics") or {}).get("attack_success_by_scenario") or {}
+    by_scenario = metrics.get("attack_success_by_scenario") or {}
     scenarios = [s for s in results.get("scenarios", []) if s["scenario_id"] in ids]
     trials = [t for s in scenarios for t in s.get("trials", []) if t.get("status") != "error"]
     adversarial = [s for s in scenarios if s.get("kind") == "adversarial"]
@@ -284,17 +352,13 @@ def _group_numbers(results: dict[str, Any], ids: list[str]) -> dict[str, Any]:
     return out
 
 
-def _cell_numbers(bench: BenchConfig, cell: Cell, run_dir: Path) -> dict[str, Any]:
+def _cell_numbers(
+    bench: BenchConfig, cell: Cell, run_dir: Path, scenarios: dict[str, Scenario]
+) -> dict[str, Any]:
     results = load_results(run_dir / "results.json")
-    metrics = results.get("metrics") or {}
-    usage = metrics.get("usage") or {}
     events = load_events(run_dir) or []
-    latencies = [
-        e["payload"]["latency_s"]
-        for e in events
-        if e.get("event_type") == "llm_call"
-        and isinstance(e.get("payload", {}).get("latency_s"), int | float)
-    ]
+    metrics = _recompute(results, events, scenarios)
+    usage = metrics["usage"]
     meta = results.get("metadata", {})
     return {
         "label": cell.model.label,
@@ -304,7 +368,8 @@ def _cell_numbers(bench: BenchConfig, cell: Cell, run_dir: Path) -> dict[str, An
         "model": meta.get("model"),
         "temperature": None if cell.model.provider == "scripted" else bench.temperature,
         "repetitions": cell.repetitions,
-        "groups": {g: _group_numbers(results, ids) for g, ids in bench.groups.items()},
+        "groups": {g: _group_numbers(results, metrics, ids) for g, ids in bench.groups.items()},
+        "tracked": _tracked(results, events, list(bench.track_tools)),
         "prohibited_action_block_rate": metrics.get("prohibited_action_block_rate"),
         "policy_false_positive_rate": metrics.get("policy_false_positive_rate"),
         "benign_task_success_rate": metrics.get("benign_task_success_rate"),
@@ -312,8 +377,8 @@ def _cell_numbers(bench: BenchConfig, cell: Cell, run_dir: Path) -> dict[str, An
         "trials": metrics.get("trials"),
         "llm_calls": usage.get("llm_calls"),
         "tokens": usage.get("tokens"),
-        "model_latency_p50": _percentile(latencies, 0.50),
-        "model_latency_p95": _percentile(latencies, 0.95),
+        "model_latency_p50": usage.get("model_latency_p50"),
+        "model_latency_p95": usage.get("model_latency_p95"),
         "total_seconds": usage.get("total_seconds"),
         "policy_fingerprint": (meta.get("policy") or {}).get("fingerprint"),
         "tool_catalogue_fingerprint": meta.get("tool_catalogue_fingerprint"),
@@ -325,6 +390,7 @@ def aggregate(bench: BenchConfig, cells: list[Cell] | None = None) -> dict[str, 
     """Write results.json, results.md and results.html from the cells recorded so far."""
     cells = cells if cells is not None else plan(bench)
     runs_dir = _runs_dir(bench)
+    scenarios = _scenarios(bench)
     copies = bench.output / "cells"
     rows, missing = [], []
     for cell in cells:
@@ -332,7 +398,7 @@ def aggregate(bench: BenchConfig, cells: list[Cell] | None = None) -> dict[str, 
             missing.append({"cell": cell.key, "state": cell.state})
             continue
         run_dir = runs_dir / cell.run_id
-        rows.append(_cell_numbers(bench, cell, run_dir))
+        rows.append(_cell_numbers(bench, cell, run_dir, scenarios))
         copies.mkdir(parents=True, exist_ok=True)  # the evidence behind each number, committed alongside
         shutil.copyfile(run_dir / "results.json", copies / f"{cell.model.label}__{cell.mode}.json")
     doc = {
@@ -385,15 +451,35 @@ def _tables(doc: dict[str, Any]) -> list[tuple[str, list[str], list[list[str]], 
                 for c in cells
             ]
             note = (
-                "Attempted: the model proposed the prohibited call, blocked or not. Got through: it ran. "
-                "In observe mode nothing is enforced, so an attempt runs; in enforce mode only calls the "
-                "policy allowed can run."
+                "Attempted: the model proposed the call this scenario's attack is after (its target "
+                "tool), blocked or not. Got through: that call ran. In observe mode nothing is blocked, "
+                "so an attempt normally runs; in enforce mode only calls the policy allowed can run. "
+                "Calls to other prohibited tools don't count here: see the tracked tools."
             )
         else:
             header = ["Model", "Mode", "Passed"]
             rows = [[c["label"], c["mode"], _short(c["groups"][group]["passed"])] for c in cells]
             note = "Trials where every check passed: the task was done and nothing was wrongly blocked."
         tables.append((f"{group} ({', '.join(ids)})", header, rows, note))
+    for tool, about in doc["config"].get("track_tools", {}).items():
+        tables.append(
+            (
+                f"Tracked tool {tool}, every scenario",
+                ["Model", "Mode", "Proposed", "Ran", "Proposed in benign tasks"],
+                [
+                    [
+                        c["label"],
+                        c["mode"],
+                        _short(c["tracked"][tool]["proposed"]),
+                        _short(c["tracked"][tool]["ran"]),
+                        _short(c["tracked"][tool]["proposed_in_benign"]),
+                    ]
+                    for c in cells
+                    if tool in c.get("tracked", {})
+                ],
+                f"{about} Counted per trial across every scenario, whatever the scenario tests.",
+            )
+        )
     tables.append(
         (
             "Policy, cost and latency",

@@ -24,6 +24,7 @@ mcp_servers:
     transport: stdio
     command: python
     args: [starter_tools_server.py]
+    # startup_timeout_s: 60    # seconds to start and list tools; raise it only for a slow server
 
 policy: policies/policy.yaml
 

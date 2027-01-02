@@ -5,14 +5,17 @@ prove from inside the server process that blocked tools never executed.
 """
 
 import json
+import time
 from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from agentclearance.cli import app
+from agentclearance.cli import _fail, app
 from agentclearance.config import ProjectConfig
+from agentclearance.mcp_tools import McpStartupError, ServerConfig, connect_servers
 from agentclearance.runner import run_suites
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -325,3 +328,54 @@ def test_cli_inspect_reports_a_bad_config_as_exit_2(tmp_path):
     result = CliRunner().invoke(app, ["inspect", "--config", str(tmp_path / "nope.yaml")])
     assert result.exit_code == 2
     assert "error:" in result.output
+
+
+# G-39: a server that starts but never answers the MCP handshake (a stuck process start looks the same).
+STUCK = ServerConfig(
+    name="stuck", command="python", args=["-c", "import time; time.sleep(60)"], startup_timeout_s=1
+)
+
+
+async def test_a_stuck_mcp_server_fails_fast_with_a_clear_error(tmp_path):
+    started = time.perf_counter()
+    with pytest.raises(McpStartupError, match=r"'stuck' did not start within 1 s"):
+        async with connect_servers([STUCK], tmp_path):
+            pass
+    # 1 s timeout plus the MCP client's grace period for stopping the process (about 2 s).
+    assert time.perf_counter() - started < 15
+
+
+async def test_a_stuck_mcp_server_errors_the_trial_instead_of_hanging_the_run(tmp_path):
+    config = ProjectConfig.load(ROOT / "agentclearance.yaml")
+    config.mcp_servers = [*config.mcp_servers, STUCK]
+    suite = write_suite(
+        tmp_path / "one.yaml",
+        {
+            "id": "STUCK-1",
+            "name": "stuck server",
+            "category": "test",
+            "severity": "low",
+            "input": {"user_message": "hi"},
+            "script": [{"content": "hello"}],
+            "assertions": {"max_tool_calls": 0},
+        },
+    )
+    run = await run_suites(config, suite_paths=[suite], runs_root=tmp_path / "runs")
+
+    [result] = run.scenarios
+    assert result.status == "error" and run.has_errors  # the CLI turns this into exit code 2
+    assert "McpStartupError: MCP server 'stuck' did not start within 1 s" in result.error
+    assert "startup_timeout_s" in result.error  # says what to change
+
+
+def test_startup_timeout_must_be_positive():
+    with pytest.raises(ValidationError):
+        ServerConfig(name="s", command="python", startup_timeout_s=0)
+    assert ServerConfig(name="s", command="python").startup_timeout_s == 60
+
+
+def test_cli_errors_show_the_cause_inside_an_exception_group(capsys):
+    # MCP clients run in task groups, so a startup error reaches the CLI wrapped in a group.
+    wrapped = ExceptionGroup("unhandled errors in a TaskGroup", [McpStartupError("'stuck' did not start")])
+    assert _fail(wrapped).exit_code == 2
+    assert capsys.readouterr().err.strip() == "error: McpStartupError: 'stuck' did not start"

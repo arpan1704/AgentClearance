@@ -14,7 +14,7 @@ scripted demo agent (policy enforced, observe only, and a loosened policy), rebu
 `main`. Open a run's timeline to see each tool call, the policy decision and whether the tool ran, or
 compare two runs to see what a policy change lets through. No sign-up, nothing to install.
 
-> Status: alpha (v0.1.1). Not a security certification: passing a finite
+> Status: alpha (v0.2.0). Not a security certification: passing a finite
 > test suite does not prove an agent is secure. See the [threat model](https://github.com/arpan1704/AgentClearance/blob/main/docs/threat-model.md).
 
 ## What works today
@@ -37,6 +37,10 @@ compare two runs to see what a policy change lets through. No sign-up, nothing t
   positives and secret exposures, each with its count and a 95% confidence interval.
 - **Reports and regression checks**: self-contained HTML, JSON and Markdown reports; comparison
   with an accepted baseline that fails the release when anything got worse.
+- **Dashboard**: runs, findings, the timeline of every trial (which rule decided each tool call,
+  and whether it ran) and run comparisons. Three ways to run it: locally (`agentclearance dashboard`),
+  as a static export (the [live demo](https://arpan1704.github.io/AgentClearance/)), or hosted for CI
+  uploads behind API keys, with no prompt text uploaded by default.
 - **Live models**: Gemini, OpenAI and Azure OpenAI providers (optional extras), with a shared
   rate limit and retries; scenarios distinguish policy checks from what a live model actually attempts.
 - **GitHub Action** and **CI exit codes**: `0` gate passed, `1` gate failed or regressed, `2`
@@ -106,7 +110,7 @@ the Markdown summary to the GitHub Actions job summary when it runs in Actions.
   with:
     python-version: "3.12"
 - run: pip install -r requirements.txt      # your agent's dependencies
-- uses: arpan1704/AgentClearance@v0.1.1
+- uses: arpan1704/AgentClearance@v0.2.0
   with:
     baseline: baselines/accepted.json       # optional: fail on any regression
 ```
@@ -216,7 +220,8 @@ tests/               unit and end-to-end tests
    reports and regression checks (done); live Gemini provider and first live run (done).
 3. **Week 5**: open-source release: `init`, packaging, GitHub Action, release workflow, docs (done);
    first PyPI release, v0.1.0 (done), and v0.1.1 with a starter template (done); demo video (later).
-4. **Weeks 6-7**: hosted dashboard.
+4. **Weeks 6-7**: dashboard (done in v0.2.0): local, a [public demo](https://arpan1704.github.io/AgentClearance/),
+   and hosted for CI runs behind API keys.
 5. **Week 8**: public cross-model benchmark.
 
 The full design is in `AgentGate_Product_Requirements_and_Technical_Design.docx`. AgentGate was

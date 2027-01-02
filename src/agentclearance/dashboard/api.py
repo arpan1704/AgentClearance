@@ -156,6 +156,10 @@ def create_app(
         response = await call_next(request)
         if not request.url.path.startswith("/docs"):  # Swagger UI loads its assets from a CDN
             response.headers.update(SECURITY_HEADERS)
+        if keys is not None:
+            # Hosted: served over HTTPS, so browsers should never try plain HTTP again (it would expose
+            # the read key). Not locally: http://127.0.0.1 has no certificate to pin to.
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.exception_handler(ApiError)

@@ -13,6 +13,7 @@ password doesn't end up in shell history or in the process list.
 
 from __future__ import annotations
 
+import functools
 import os
 from typing import Annotated
 
@@ -23,6 +24,39 @@ app = typer.Typer(
     no_args_is_help=True,
     help="Run and administer the hosted AgentClearance dashboard. The database comes from DATABASE_URL.",
 )
+
+
+def _database_errors(command):
+    """One clear line for a database problem, instead of a driver traceback."""
+
+    @functools.wraps(command)
+    def run(*args, **kwargs):
+        from sqlalchemy.exc import OperationalError
+
+        from agentclearance.dashboard.sql_store import SchemaError
+
+        try:
+            return command(*args, **kwargs)
+        except SchemaError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(2) from None
+        except OperationalError as exc:
+            # The driver's own first line names the problem (host, port, user), never the password.
+            detail = str(exc.orig or exc).strip().splitlines()[0]
+            typer.echo(f"error: can't use the database: {detail}", err=True)
+            lowered = detail.lower()
+            if "resolve host" in lowered or "name or service not known" in lowered:
+                hint = "check the host in DATABASE_URL; a new Neon database can take a minute to be found"
+            elif "password authentication failed" in lowered:
+                hint = "check the user and password in DATABASE_URL"
+            elif "timeout" in lowered or "timed out" in lowered:
+                hint = "the database didn't answer; check the network, or that the database is running"
+            else:
+                hint = "check DATABASE_URL and that the database accepts connections"
+            typer.echo(f"hint: {hint}", err=True)
+            raise typer.Exit(2) from None
+
+    return run
 
 
 def _store():
@@ -36,6 +70,7 @@ def _store():
 
 
 @app.command()
+@_database_errors
 def migrate() -> None:
     """Create the tables, or bring them up to date. Safe to run on every start."""
     from agentclearance.dashboard.sql_store import migrate as run_migrations
@@ -45,6 +80,7 @@ def migrate() -> None:
 
 
 @app.command("create-key")
+@_database_errors
 def create_key(
     name: Annotated[str, typer.Argument(help="A unique name, e.g. ci-upload or laptop.")],
     scope: Annotated[str, typer.Option(help="read: view runs. write: upload runs.")] = "read",
@@ -65,6 +101,7 @@ def create_key(
 
 
 @app.command("revoke-key")
+@_database_errors
 def revoke_key(name: Annotated[str, typer.Argument(help="The key's name.")]) -> None:
     """Revoke a key: it stops working at once."""
     if not _store().revoke_key(name):
@@ -74,6 +111,7 @@ def revoke_key(name: Annotated[str, typer.Argument(help="The key's name.")]) -> 
 
 
 @app.command("list-keys")
+@_database_errors
 def list_keys() -> None:
     """Key names, scopes and dates; never the keys themselves."""
     for k in _store().list_keys():
@@ -82,6 +120,7 @@ def list_keys() -> None:
 
 
 @app.command()
+@_database_errors
 def serve(
     host: Annotated[str, typer.Option(help="0.0.0.0 on a hosting service; default: this machine only.")] = (
         "127.0.0.1"
